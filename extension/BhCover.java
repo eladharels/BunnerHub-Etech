@@ -147,7 +147,7 @@ public final class BhCover {
         while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2;
         BitmapFactory.Options d = new BitmapFactory.Options();
         d.inSampleSize = sample;
-        Bitmap bmp = BitmapFactory.decodeFile(picture.getAbsolutePath(), d);
+        Bitmap bmp = upright(picture, BitmapFactory.decodeFile(picture.getAbsolutePath(), d));
         if (bmp == null) throw new IllegalArgumentException("cannot read the picture");
         float scale = Math.min(1f, (float) MAX_SIDE / Math.max(bmp.getWidth(), bmp.getHeight()));
         if (scale < 1f) {
@@ -399,6 +399,26 @@ public final class BhCover {
         }
     }
 
+    /** Rotates a decoded camera photo upright (JPEG EXIF orientation); other pictures pass through. */
+    private static Bitmap upright(File f, Bitmap bmp) {
+        if (bmp == null) return null;
+        try {
+            int o = new android.media.ExifInterface(f.getAbsolutePath()).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL);
+            int deg = o == android.media.ExifInterface.ORIENTATION_ROTATE_90 ? 90
+                    : o == android.media.ExifInterface.ORIENTATION_ROTATE_180 ? 180
+                    : o == android.media.ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
+            if (deg == 0) return bmp;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(deg);
+            Bitmap r = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+            if (r != bmp) bmp.recycle();
+            return r;
+        } catch (Throwable t) {
+            return bmp;
+        }
+    }
+
     private static Bitmap thumb(File f, int size) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
@@ -408,7 +428,7 @@ public final class BhCover {
             while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= size) sample *= 2;
             BitmapFactory.Options d = new BitmapFactory.Options();
             d.inSampleSize = sample;
-            return BitmapFactory.decodeFile(f.getAbsolutePath(), d);
+            return upright(f, BitmapFactory.decodeFile(f.getAbsolutePath(), d));
         } catch (Throwable t) {
             return null;
         }
