@@ -286,8 +286,7 @@ public final class BhCover {
             String m = msg;
             activity.runOnUiThread(() -> {
                 dialog.dismiss();
-                BhUi.snack(contentHost(activity), m, null, null);
-                activity.recreate();
+                askRestart(activity, m);
             });
         }, "BhCover").start());
 
@@ -364,14 +363,41 @@ public final class BhCover {
                     return;
                 }
                 dialog.dismiss();
-                activity.recreate(); // the game page loads the new cover
+                askRestart(activity, "Cover changed");
             });
         }, "BhCover").start();
     }
 
-    private static FrameLayout contentHost(Activity a) {
-        View v = a.findViewById(android.R.id.content);
-        return v instanceof FrameLayout ? (FrameLayout) v : null;
+    /**
+     * Open screens keep the cover they loaded (the main screen's list stays in
+     * memory), so the new one shows after the app restarts: offer to do that.
+     */
+    private static void askRestart(Activity activity, String title) {
+        new AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setMessage("It shows on the game page and the main screen after the app restarts.")
+                .setPositiveButton("Restart now", (d, w) -> restartApp(activity))
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    /** Closes the app and opens it again a moment later. */
+    private static void restartApp(Activity activity) {
+        try {
+            Context c = activity.getApplicationContext();
+            android.content.Intent launch = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            if (launch == null) return;
+            launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                    | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(c, 0x7EB4, launch,
+                    android.app.PendingIntent.FLAG_CANCEL_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pi);
+            activity.finishAffinity();
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } catch (Throwable t) {
+            Log.w(TAG, "restart failed", t);
+        }
     }
 
     /** Newest pictures first from the usual folders (one level of subfolders). */

@@ -121,7 +121,7 @@ Already in the app from upstream BannerHub: Performance tab → AI Frame Generat
 
 ## 14. Custom cover picture ◐
 
-**Status (2026-11-28):** built, not yet device-tested. 🖼 Cover chip on the game page; picker of recent pictures; shown on the main screen and the game page through patched `GameDetailEntity` cover getters (database untouched). To test: pick a picture, check the main screen (may need going back to it, or an app restart), Use original.
+**Status (2026-11-28):** device-tested on BioShock: the cover shows on the game page and the main screen after an app restart (now offered by a Restart now button; that version not yet tested). 🖼 Cover chip on the game page; picker of recent pictures; shown on the main screen and the game page through patched `GameDetailEntity` cover getters (database untouched). To test: pick a picture, check the main screen (may need going back to it, or an app restart), Use original.
 
 ---
 

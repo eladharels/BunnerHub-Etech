@@ -950,7 +950,7 @@ A **💾 Saves** chip on each game's detail page (once the game has a container)
 
 ### Custom Cover
 
-A **🖼 Cover** chip on each game's detail page (under the Saves chip) opens a picker with your newest pictures from Pictures, DCIM, Download and `BunnerHub-Etech/screenshots`. Tap one and it becomes the game's cover on the main screen and the game page; **Use original** goes back. GameHub itself only lets you choose a cover when importing a game.
+A **🖼 Cover** chip on each game's detail page (under the Saves chip) opens a picker with your newest pictures from Pictures, DCIM, Download and `BunnerHub-Etech/screenshots`. Tap one and it becomes the game's cover on the main screen and the game page, after the app restarts (**Restart now** does it for you); **Use original** goes back. GameHub itself only lets you choose a cover when importing a game.
 
 The picture is scaled down and kept in the app's `files/bh_covers/`; GameHub's library database isn't changed. How: `GameDetailEntity.getCover_image()` / `getSquare_image()` are patched (build.yml) to ask `BhCover.cover()` first, so every screen that loads the cover gets your picture.
 

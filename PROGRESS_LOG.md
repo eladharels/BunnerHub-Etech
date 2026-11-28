@@ -4,6 +4,10 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [fix] — Cover: restart prompt, upright photos (2026-11-28)
+- Device test (BioShock, imported game): the Cover chip shows; picking a picture worked, but the game page (after `recreate()`) and the main screen kept showing the old state until the app was restarted, then the new cover showed on both. Camera photos showed sideways in the picker.
+- After picking a picture or Use original, a dialog now says it shows after a restart, with **Restart now** (relaunch through AlarmManager + PendingIntent, then `finishAffinity` and end the main process; a running game's `:wine` process is separate) and **Later**. Thumbnails and the saved cover follow the photo's EXIF orientation.
+
 ### [fix] — Game page chips for imported games (2026-11-28)
 - Device test: BioShock's page (an imported game, `local_47da…`) showed no 🖼 Cover chip, and no play time label or Saves chip either. GameDetailActivity has two observers: `T3` gets the server's game (our hook since October) and `U3` the local game; for imported games T3 gets null, so nothing of ours ran.
 - build.yml (Play Time step) now also calls `BhPlayTime.onLocalDetail(activity, entity)` at the top of `U3`: play time label, Saves chip and Cover chip; the known-fix chip stays on T3 only (it matches on data T3's game carries; calling it from both could make it flicker). All three are safe to run twice (they reuse their view by tag).
