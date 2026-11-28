@@ -987,6 +987,20 @@ jobs:
               'GameDetailActivity.T3(): show BhPlayTime label'
           )
 
+          # U3 is the observer for imported (local) games: T3 gets no game for them,
+          # so the play time label, Saves and Cover chips need this one too.
+          patch(
+              'apktool_out_base/smali_classes8/com/xj/landscape/launcher/ui/gamedetail/GameDetailActivity.smali',
+              '.method public static final U3(Lcom/xj/landscape/launcher/ui/gamedetail/GameDetailActivity;Lcom/xj/common/service/bean/GameDetailEntity;)Lkotlin/Unit;\n'
+              '    .locals 8\n',
+              '.method public static final U3(Lcom/xj/landscape/launcher/ui/gamedetail/GameDetailActivity;Lcom/xj/common/service/bean/GameDetailEntity;)Lkotlin/Unit;\n'
+              '    .locals 8\n'
+              '\n'
+              '    # BH: play time, Saves and Cover on the details page of imported games\n'
+              '    invoke-static {p0, p1}, Lapp/revanced/extension/gamehub/BhPlayTime;->onLocalDetail(Landroid/app/Activity;Ljava/lang/Object;)V\n',
+              'GameDetailActivity.U3(): BhPlayTime.onLocalDetail for imported games'
+          )
+
           print("Play Time patch applied.")
           PYEOF
 

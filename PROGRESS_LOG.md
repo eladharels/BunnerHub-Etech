@@ -4,6 +4,10 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [fix] — Game page chips for imported games (2026-11-28)
+- Device test: BioShock's page (an imported game, `local_47da…`) showed no 🖼 Cover chip, and no play time label or Saves chip either. GameDetailActivity has two observers: `T3` gets the server's game (our hook since October) and `U3` the local game; for imported games T3 gets null, so nothing of ours ran.
+- build.yml (Play Time step) now also calls `BhPlayTime.onLocalDetail(activity, entity)` at the top of `U3`: play time label, Saves chip and Cover chip; the known-fix chip stays on T3 only (it matches on data T3's game carries; calling it from both could make it flicker). All three are safe to run twice (they reuse their view by tag).
+
 ### [feat] — Custom cover picture per game (2026-11-28)
 - Elad asked to change a game's picture on the main screen. GameHub only offers a cover while importing (`EditImportedGameInfoDialog`, `ImportedGameEntity.setCover`), and the library lives in a Room database (`GameSirUxDB.gameLibraryDao`) written through suspend functions, so writing it from outside was ruled out.
 - Instead, display-time override: build.yml step "Apply custom cover smali patch" makes `GameDetailEntity.getCover_image()` (after upstream's `SteamCdnHelper.normalizeOrPass`) and `getSquare_image()` return `BhCover.cover(this, value)`. Checked the callers in the base APK: the library cards (`GameLibraryItemViewHolder`), the home row (`LandscapeLauncherRepository…SyncGameIcon`) and the game page load the cover through these getters; the database stores the entity's fields (Gson), so nothing custom is ever saved into GameHub's data.

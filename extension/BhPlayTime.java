@@ -458,6 +458,19 @@ public final class BhPlayTime {
 
     /** Called with GameDetailActivity and its GameDetailEntity (may be null). */
     public static void onDetail(Activity activity, Object entity) {
+        onDetail(activity, entity, true);
+    }
+
+    /**
+     * GameDetailActivity.U3: the observer for imported (local) games, whose server
+     * observer T3 gets no game. Same as {@link #onDetail} minus the known-fix chip
+     * (it matches on data only T3's game carries, and would flicker between the two).
+     */
+    public static void onLocalDetail(Activity activity, Object entity) {
+        onDetail(activity, entity, false);
+    }
+
+    private static void onDetail(Activity activity, Object entity, boolean knownFixes) {
         try {
             if (activity == null || entity == null) return;
             Entry e = null;
@@ -473,7 +486,7 @@ public final class BhPlayTime {
                     ? "Not played yet"
                     : "Played " + formatDuration(e.totalMs) + "  ·  Last played " + formatDay(e.lastPlayed);
             activity.runOnUiThread(() -> showLabel(activity, text));
-            BhKnownFixes.onDetail(activity, entity);
+            if (knownFixes) BhKnownFixes.onDetail(activity, entity);
             BhSaveBackup.onDetail(activity, entity);
             BhCover.onDetail(activity, entity);
         } catch (Throwable t) {
