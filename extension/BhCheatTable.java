@@ -122,17 +122,6 @@ public final class BhCheatTable {
         return tableName;
     }
 
-    /** .ct files the user can import, newest first. */
-    static List<File> importable() {
-        List<File> out = new ArrayList<>();
-        File sd = android.os.Environment.getExternalStorageDirectory();
-        for (File dir : new File[]{new File(sd, "Download"), new File(sd, "BunnerHub-Etech/tables")}) {
-            File[] files = dir.listFiles((d, n) -> n.toLowerCase(Locale.US).endsWith(".ct"));
-            if (files != null) for (File f : files) out.add(f);
-        }
-        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        return out;
-    }
 
     /** Imports a table for the current game. Returns {usable, total}. */
     static synchronized int[] importTable(Context ctx, File src) throws Exception {

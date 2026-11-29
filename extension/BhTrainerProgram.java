@@ -145,18 +145,6 @@ public final class BhTrainerProgram {
         return SITE + "?s=" + android.net.Uri.encode(q);
     }
 
-    /** Files the user can pick: .exe and .zip in Download, newest first. */
-    static List<File> pickable() {
-        List<File> out = new ArrayList<>();
-        File dl = new File(Environment.getExternalStorageDirectory(), "Download");
-        File[] files = dl.listFiles((d, n) -> {
-            String l = n.toLowerCase(Locale.US);
-            return l.endsWith(".exe") || l.endsWith(".zip");
-        });
-        if (files != null) for (File f : files) out.add(f);
-        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        return out;
-    }
 
     static synchronized String install(Context ctx, File src) throws Exception {
         if (src.length() > 64L << 20) throw new IllegalStateException("File too large for a trainer");

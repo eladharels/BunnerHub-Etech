@@ -4,6 +4,11 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [feat] — Pick trainers and cheat tables from anywhere on the phone (2026-11-29)
+- Elad asked to pick a trainer file from anywhere, not only Download. New `extension/BhFilePicker.java`: a storage browser (BhUi look) with places (Internal storage, Download, each SD card / USB drive from `getExternalFilesDirs`), Up, folders first and matching files newest first with size and date; it opens in the folder used last time per kind (`bh_file_picker` prefs).
+- Trainer tab: **Use a file** now browses for `.exe`, `.zip`, `.rar`, `.7z` (install already handled all four; the old list showed only `.exe`/`.zip` in Download), and the cheat table's **Import file** browses for `.ct` (was Download and BunnerHub-Etech/tables). `BhTrainerProgram.pickable()` and `BhCheatTable.importable()` removed.
+- Compiled locally. Not yet device-tested.
+
 ### [fix] — Cover: restart prompt, upright photos (2026-11-28)
 - Device test (BioShock, imported game): the Cover chip shows; picking a picture worked, but the game page (after `recreate()`) and the main screen kept showing the old state until the app was restarted, then the new cover showed on both. Camera photos showed sideways in the picker.
 - After picking a picture or Use original, a dialog now says it shows after a restart, with **Restart now** (relaunch through AlarmManager + PendingIntent, then `finishAffinity` and end the main process; a running game's `:wine` process is separate) and **Later**. Thumbnails and the saved cover follow the photo's EXIF orientation.

@@ -175,7 +175,7 @@ public final class BhTrainerPanel {
         tableBox.setOrientation(LinearLayout.VERTICAL);
         page.addView(tableBox, BhUi.below(ctx, 6));
         page.addView(note("Find online opens FearLess Revolution searched for this game (sign in once, then tap a "
-                + "table's download link), or put a .CT file in Download and tap Import file. Pick a table for "
+                + "table's download link), or tap Import file and pick a .CT file from anywhere on the phone. Pick a table for "
                 + "your game's version. Value cheats work; script cheats are not supported yet. Single-player games "
                 + "only."), BhUi.below(ctx, 10));
     }
@@ -788,35 +788,24 @@ public final class BhTrainerPanel {
     }
 
     private static void programPickFile() {
-        List<java.io.File> files = BhTrainerProgram.pickable();
-        if (files.isEmpty()) {
-            new AlertDialog.Builder(ctx)
-                    .setTitle("No trainers found")
-                    .setMessage("Put the trainer (.exe or .zip) in your phone's Download folder, then try again.")
-                    .setPositiveButton("OK", null)
-                    .show();
-            return;
-        }
-        String[] names = new String[files.size()];
-        for (int i = 0; i < names.length; i++) names[i] = files.get(i).getName();
-        new AlertDialog.Builder(ctx)
-                .setTitle("Use a trainer for this game")
-                .setItems(names, (d, which) -> io.execute(() -> {
-                    String msg;
-                    try {
-                        msg = installedMessage(BhTrainerProgram.install(ctx.getApplicationContext(), files.get(which)));
-                    } catch (Throwable t) {
-                        msg = "Couldn't use it: " + (t.getMessage() != null ? t.getMessage() : t.toString());
-                    }
-                    String m = msg;
-                    ui.post(() -> {
-                        toast(m);
-                        programRefocus = true;
-                        showProgram();
+        BhFilePicker.show(ctx, "Pick a trainer for this game", "trainer",
+                new String[]{".exe", ".zip", ".rar", ".7z"}, f -> {
+                    toast("Setting up the trainer…");
+                    io.execute(() -> {
+                        String msg;
+                        try {
+                            msg = installedMessage(BhTrainerProgram.install(ctx.getApplicationContext(), f));
+                        } catch (Throwable t) {
+                            msg = "Couldn't use it: " + (t.getMessage() != null ? t.getMessage() : t.toString());
+                        }
+                        String m = msg;
+                        ui.post(() -> {
+                            toast(m);
+                            programRefocus = true;
+                            showProgram();
+                        });
                     });
-                }))
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
     }
 
     // ── Cheat table ──────────────────────────────────────────────────────────
@@ -902,41 +891,23 @@ public final class BhTrainerPanel {
     }
 
     private static void importDialog() {
-        List<java.io.File> files = BhCheatTable.importable();
-        if (files.isEmpty()) {
-            new AlertDialog.Builder(ctx)
-                    .setTitle("No tables found")
-                    .setMessage("Put a Cheat Engine table (.CT file) for this game in your phone's Download folder "
-                            + "or in BunnerHub-Etech/tables, then tap Import again.")
-                    .setPositiveButton("OK", null)
-                    .show();
-            return;
-        }
-        String[] names = new String[files.size()];
-        for (int i = 0; i < names.length; i++) names[i] = files.get(i).getName();
-        new AlertDialog.Builder(ctx)
-                .setTitle("Import a table for this game")
-                .setItems(names, (d, which) -> {
-                    java.io.File f = files.get(which);
-                    io.execute(() -> {
-                        String msg;
-                        try {
-                            int[] r = BhCheatTable.importTable(ctx.getApplicationContext(), f);
-                            msg = r[1] == 0 ? "Imported, but the table has no cheats"
-                                    : "Imported: " + r[0] + " of " + r[1] + " cheats can be used"
-                                    + (r[0] < r[1] ? " (the rest are scripts, not supported yet)" : "");
-                        } catch (Throwable t) {
-                            msg = "Could not import: " + (t.getMessage() != null ? t.getMessage() : t.toString());
-                        }
-                        String m = msg;
-                        ui.post(() -> {
-                            toast(m);
-                            showTable();
-                        });
+        BhFilePicker.show(ctx, "Pick a cheat table for this game", "table", new String[]{".ct"}, f ->
+                io.execute(() -> {
+                    String msg;
+                    try {
+                        int[] r = BhCheatTable.importTable(ctx.getApplicationContext(), f);
+                        msg = r[1] == 0 ? "Imported, but the table has no cheats"
+                                : "Imported: " + r[0] + " of " + r[1] + " cheats can be used"
+                                + (r[0] < r[1] ? " (the rest are scripts, not supported yet)" : "");
+                    } catch (Throwable t) {
+                        msg = "Could not import: " + (t.getMessage() != null ? t.getMessage() : t.toString());
+                    }
+                    String m = msg;
+                    ui.post(() -> {
+                        toast(m);
+                        showTable();
                     });
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                }));
     }
 
     private static void tableEntryDialog(BhCheatTable.Entry e) {
