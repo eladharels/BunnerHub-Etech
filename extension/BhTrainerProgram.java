@@ -477,18 +477,6 @@ public final class BhTrainerProgram {
         return r == 0 ? "Trainer window shown. Use Back to the game when you're done." : "No trainer window found";
     }
 
-    /**
-     * Sync cheats: makes the game's emulator drop its translations of the game's
-     * code, so code a trainer just patched is translated again from the patched
-     * bytes (tools/bh_winctl.c, "flush"). Returns bh_winctl's exit code: 0 done,
-     * 1 game not found, 4 failed, -1 helper unavailable.
-     */
-    static int syncGameCode(Context ctx) {
-        String game = gameExeName();
-        if (game.isEmpty()) return 1;
-        return winctl(ctx, "flush", game);
-    }
-
     /** The game's .exe file name from its launch command (lower case), or "" if unknown. */
     static String gameExeName() {
         String[] argv = gameArgv;
@@ -513,7 +501,7 @@ public final class BhTrainerProgram {
                 byte[] data = readAll(in);
                 if (!exe.isFile() || exe.length() != data.length) write(exe, data);
             }
-            // The 32-bit build: bh_winctl.exe hands 32-bit games to it for "flush".
+            // The 32-bit build: bh_winctl.exe hands 32-bit games to it for "snap" / "flush".
             try (InputStream in = ctx.getAssets().open(WINCTL32_ASSET)) {
                 byte[] data = readAll(in);
                 File exe32 = new File(tools, "bh_winctl32.exe");

@@ -540,12 +540,12 @@ public final class BhTrainerPanel {
         syncLabel.setText("Sync cheats with the game");
         syncTexts.addView(syncLabel);
         TextView syncNote = BhUi.text(ctx, 12, BhUi.GREY, false);
-        syncNote.setText("After each cheat switch, the game's translated code is refreshed so the trainer's change "
-                + "takes effect cleanly (against freezes). Expect a short stutter.");
+        syncNote.setText("Test feature against trainer freezes: after each cheat switch, only the game code the "
+                + "trainer changed is refreshed. The cheat reacts 1 to 3 seconds later.");
         syncTexts.addView(syncNote);
         syncRow.addView(syncTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         BhUi.Toggle sync = new BhUi.Toggle(ctx, "Sync cheats with the game");
-        sync.set(prefs().getBoolean("sync", true), false);
+        sync.set(prefs().getBoolean("sync", false), false);
         sync.onChange(on -> prefs().edit().putBoolean("sync", on).apply());
         syncRow.addView(sync.view, sync.params());
         programBox.addView(syncRow, BhUi.below(ctx, 6));
@@ -686,52 +686,61 @@ public final class BhTrainerPanel {
         BhUi.Toggle sw = new BhUi.Toggle(ctx, o.label);
         sw.set(Boolean.TRUE.equals(cheatOn.get(key)), false);
         sw.onChange(now -> {
-            if (!BhTrainerKeys.press(ctx, o.codes)) {
+            cheatOn.put(key, now);
+            pressKey(o.codes, pressed -> {
+                if (pressed) return;
+                cheatOn.put(key, !now);
                 sw.set(!now, true); // nothing was pressed: put it back
                 toast("Can't reach the game's input");
-                return;
-            }
-            cheatOn.put(key, now);
-            requestSync();
+            });
         });
         row.addView(sw.view, sw.params());
         return row;
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean syncing =
-            new java.util.concurrent.atomic.AtomicBoolean();
-    private static final java.util.concurrent.atomic.AtomicBoolean syncAgain =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    interface Pressed { void done(boolean pressed); }
+
+    /** One sync at a time, in the order the keys were pressed. */
+    private static final java.util.concurrent.ExecutorService syncQueue =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /**
-     * Sync cheats: a moment after a cheat key press (so the trainer has patched the
-     * code), make the game's emulator drop its translations of the game's code
-     * (BhTrainerProgram.syncGameCode). Presses during a sync add one more round.
+     * Presses a trainer key. With "Sync cheats" on: first fingerprints the game's
+     * code (bh_winctl snap), then presses, waits for the trainer to patch, and has
+     * the game's emulator drop its translations of the pages that changed
+     * (bh_winctl flush), so the patched code is what runs. done() runs on the UI
+     * thread with whether the key was pressed.
      */
-    private static void requestSync() {
-        if (ctx == null || !prefs().getBoolean("sync", true)) return;
-        Context app = ctx.getApplicationContext();
-        if (!syncing.compareAndSet(false, true)) {
-            syncAgain.set(true);
+    private static void pressKey(int[] codes, Pressed done) {
+        Context c = ctx;
+        if (c == null) return;
+        if (!prefs().getBoolean("sync", false)) {
+            done.done(BhTrainerKeys.press(c, codes));
             return;
         }
-        new Thread(() -> {
-            try {
-                do {
-                    syncAgain.set(false);
-                    Thread.sleep(1500);
-                    int r = BhTrainerProgram.syncGameCode(app);
-                    ui.post(() -> toast(r == 0 ? "Cheat synced with the game"
-                            : r == 1 ? "Sync: the game's process wasn't found"
-                            : r < 0 ? "Sync isn't available in this build"
-                            : "Couldn't sync the cheat (details in logs/winctl.log)"));
-                } while (syncAgain.get());
-            } catch (InterruptedException ignored) {
-                // panel closed
-            } finally {
-                syncing.set(false);
+        String game = BhTrainerProgram.gameExeName();
+        syncQueue.execute(() -> {
+            int snap = game.isEmpty() ? 1 : BhTrainerProgram.winctl(c.getApplicationContext(), "snap", game);
+            boolean pressed = BhTrainerKeys.press(c, codes);
+            ui.post(() -> done.done(pressed));
+            if (!pressed) return;
+            if (snap != 0) {
+                ui.post(() -> toast(snap == 1 ? "Sync: the game's process wasn't found"
+                        : snap < 0 ? "Sync isn't available in this build"
+                        : "Sync: couldn't read the game's code (details in logs/winctl.log)"));
+                return;
             }
-        }, "BhTrainerSync").start();
+            try {
+                Thread.sleep(1500); // the trainer patches right after the key
+            } catch (InterruptedException e) {
+                return;
+            }
+            int r = BhTrainerProgram.winctl(c.getApplicationContext(), "flush", game);
+            ui.post(() -> toast(r == 0 ? "Cheat synced with the game"
+                    : r == 5 ? "Cheat on (no game code changed, nothing to sync)"
+                    : r == 1 ? "Sync: the game's process wasn't found"
+                    : "Couldn't sync the cheat (details in logs/winctl.log)"));
+        });
     }
 
     /** Key pad: the keys trainers use, with Ctrl / Alt / Shift latches. */
@@ -769,11 +778,10 @@ public final class BhTrainerPanel {
                     if (mods[2]) combo.append("Shift+");
                     combo.append(k);
                     int[] codes = BhTrainerKeys.codes(combo.toString());
-                    if (codes == null || !BhTrainerKeys.press(ctx, codes)) {
+                    if (codes == null) {
                         toast("Can't reach the game's input");
                     } else {
-                        toast("Pressed " + combo);
-                        requestSync();
+                        pressKey(codes, pressed -> toast(pressed ? "Pressed " + combo : "Can't reach the game's input"));
                     }
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
