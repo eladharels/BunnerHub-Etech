@@ -7,6 +7,7 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 ### [test] — Freeze cause found: trainer code patches (2026-11-30)
 - Elad: a second game froze the same way after its trainer was used, and never before. With the Prototype 2 results (layer, Native Rendering+, frame rate, heat control all ruled out), the freezes come from the FLiNG trainers' code-patching cheats: the trainer rewrites x86 code from another process, and FEX/Box64 keep executing their stale translation of it.
 - File picker (Use a file / Import file from anywhere) device-tested: works.
+- Turning the trainer's cheats on at the main menu (before gameplay code is translated) made the freeze come much later, but it still came: consistent with stale translations of code that was already run at the menu. Next: try the Box64 Wine (`proton9.0-x64-3`), or a "sync cheats" step that makes the game flush its translated code after each cheat switch.
 - Tested `FEX_SMCCHECKS=full` in the game's environment variables (FEX only): the game showed a black screen and the trainer stayed at "starting", so it was removed again; no emulator-side fix. Use the Trainer tab's value cheats (search / Lock / Health finder), which don't touch code.
 
 ### [feat] — Pick trainers and cheat tables from anywhere on the phone (2026-11-29)
