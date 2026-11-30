@@ -1151,10 +1151,14 @@ jobs:
           # Skip man-db's index rebuild (minutes on a fresh runner) and extra packages.
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 > /dev/null
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 > /dev/null
           x86_64-w64-mingw32-gcc -municode -O2 -s -Wall -Werror \
-            -o apktool_out/assets/bunnerhub-etech/bh_winctl.exe tools/bh_winctl.c -luser32
-          ls -la apktool_out/assets/bunnerhub-etech/bh_winctl.exe
+            -o apktool_out/assets/bunnerhub-etech/bh_winctl.exe tools/bh_winctl.c -luser32 -lpsapi
+          # 32-bit build: "flush" (sync cheats) needs the game's bitness, and the
+          # 64-bit helper hands 32-bit games to this one.
+          i686-w64-mingw32-gcc -municode -O2 -s -Wall -Werror \
+            -o apktool_out/assets/bunnerhub-etech/bh_winctl32.exe tools/bh_winctl.c -luser32 -lpsapi
+          ls -la apktool_out/assets/bunnerhub-etech/bh_winctl*.exe
 
       - name: Build libbh_vklayer.so (BunnerHub Vulkan layer)
         run: |

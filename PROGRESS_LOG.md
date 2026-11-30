@@ -4,6 +4,11 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [feat] — Sync cheats: flush the game's translated code after a cheat switch (2026-11-30)
+- Elad chose option 3 against the trainer freezes. `tools/bh_winctl.c` gained `flush <match>`: for each matching game process it lists the game's own modules (`K32EnumProcessModulesEx`, skipping `\windows\`, `bh_tools`, `bh_trainer`), copies a 65-byte (x64) / 45-byte (x86) stub into the game (`VirtualAllocEx` + `WriteProcessMemory`) that calls `NtFlushInstructionCache(-1, base, size)` per module, runs it with `CreateRemoteThread` and waits. Inside the game's own process the call reaches the emulator (Wine's `BTCpuNotifyFlushInstructionCache2`, FEX drops those translations), which a cross-process flush wouldn't. The helper needs the game's bitness: the 64-bit build hands 32-bit (wow64) games to the new `bh_winctl32.exe` (`flush-pid`); ntdll's address is taken locally and corrected by the target's ntdll base.
+- App: `BhTrainerProgram.syncGameCode()` runs it for the game exe; the Trainer tab calls it 1.5 s after each cheat switch and Key pad press (one more round if pressed again meanwhile) with a snackbar result; **Sync cheats with the game** switch (on by default, `bh_trainer_ui` prefs). CI builds both helpers (adds `gcc-mingw-w64-i686`, links `-lpsapi`).
+- Tested here: both helpers build with `-Wall -Werror`; the stub bytes in the C file match the assembler's output (objcopy of `as` builds). Couldn't run under Wine locally (Ubuntu's Wine 9.0 aborts at start in this container). Not yet device-tested.
+
 ### [test] — Freeze cause found: trainer code patches (2026-11-30)
 - Elad: a second game froze the same way after its trainer was used, and never before. With the Prototype 2 results (layer, Native Rendering+, frame rate, heat control all ruled out), the freezes come from the FLiNG trainers' code-patching cheats: the trainer rewrites x86 code from another process, and FEX/Box64 keep executing their stale translation of it.
 - File picker (Use a file / Import file from anywhere) device-tested: works.

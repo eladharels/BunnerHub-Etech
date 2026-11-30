@@ -434,6 +434,7 @@ public final class BhTrainerProgram {
     // the APK's assets.
 
     private static final String WINCTL_ASSET = "bunnerhub-etech/bh_winctl.exe";
+    private static final String WINCTL32_ASSET = "bunnerhub-etech/bh_winctl32.exe";
 
     /** Hides the trainer's window (retrying while it comes up), then brings the game back. */
     private static void autoHide(Context ctx, File note) {
@@ -476,6 +477,18 @@ public final class BhTrainerProgram {
         return r == 0 ? "Trainer window shown. Use Back to the game when you're done." : "No trainer window found";
     }
 
+    /**
+     * Sync cheats: makes the game's emulator drop its translations of the game's
+     * code, so code a trainer just patched is translated again from the patched
+     * bytes (tools/bh_winctl.c, "flush"). Returns bh_winctl's exit code: 0 done,
+     * 1 game not found, 4 failed, -1 helper unavailable.
+     */
+    static int syncGameCode(Context ctx) {
+        String game = gameExeName();
+        if (game.isEmpty()) return 1;
+        return winctl(ctx, "flush", game);
+    }
+
     /** The game's .exe file name from its launch command (lower case), or "" if unknown. */
     static String gameExeName() {
         String[] argv = gameArgv;
@@ -499,6 +512,14 @@ public final class BhTrainerProgram {
             try (InputStream in = ctx.getAssets().open(WINCTL_ASSET)) {
                 byte[] data = readAll(in);
                 if (!exe.isFile() || exe.length() != data.length) write(exe, data);
+            }
+            // The 32-bit build: bh_winctl.exe hands 32-bit games to it for "flush".
+            try (InputStream in = ctx.getAssets().open(WINCTL32_ASSET)) {
+                byte[] data = readAll(in);
+                File exe32 = new File(tools, "bh_winctl32.exe");
+                if (!exe32.isFile() || exe32.length() != data.length) write(exe32, data);
+            } catch (java.io.IOException ignored) {
+                // older build without it: 32-bit games just can't be synced
             }
             List<String> c = new ArrayList<>();
             for (int i = 0; i <= wineIdx; i++) c.add(argv[i]);

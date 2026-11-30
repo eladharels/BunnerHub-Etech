@@ -531,6 +531,24 @@ public final class BhTrainerPanel {
         auto.onChange(on -> BhTrainerProgram.setAutostart(ctx, id, on));
         autoRow.addView(auto.view, auto.params());
         programBox.addView(autoRow, BhUi.below(ctx, 6));
+
+        LinearLayout syncRow = BhUi.row(ctx);
+        syncRow.setPadding(dp(4), 0, 0, 0);
+        LinearLayout syncTexts = new LinearLayout(ctx);
+        syncTexts.setOrientation(LinearLayout.VERTICAL);
+        TextView syncLabel = BhUi.text(ctx, 14, BhUi.WHITE, false);
+        syncLabel.setText("Sync cheats with the game");
+        syncTexts.addView(syncLabel);
+        TextView syncNote = BhUi.text(ctx, 12, BhUi.GREY, false);
+        syncNote.setText("After each cheat switch, the game's translated code is refreshed so the trainer's change "
+                + "takes effect cleanly (against freezes). Expect a short stutter.");
+        syncTexts.addView(syncNote);
+        syncRow.addView(syncTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        BhUi.Toggle sync = new BhUi.Toggle(ctx, "Sync cheats with the game");
+        sync.set(prefs().getBoolean("sync", true), false);
+        sync.onChange(on -> prefs().edit().putBoolean("sync", on).apply());
+        syncRow.addView(sync.view, sync.params());
+        programBox.addView(syncRow, BhUi.below(ctx, 6));
         refreshProgram();
     }
 
@@ -674,9 +692,46 @@ public final class BhTrainerPanel {
                 return;
             }
             cheatOn.put(key, now);
+            requestSync();
         });
         row.addView(sw.view, sw.params());
         return row;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean syncing =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicBoolean syncAgain =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Sync cheats: a moment after a cheat key press (so the trainer has patched the
+     * code), make the game's emulator drop its translations of the game's code
+     * (BhTrainerProgram.syncGameCode). Presses during a sync add one more round.
+     */
+    private static void requestSync() {
+        if (ctx == null || !prefs().getBoolean("sync", true)) return;
+        Context app = ctx.getApplicationContext();
+        if (!syncing.compareAndSet(false, true)) {
+            syncAgain.set(true);
+            return;
+        }
+        new Thread(() -> {
+            try {
+                do {
+                    syncAgain.set(false);
+                    Thread.sleep(1500);
+                    int r = BhTrainerProgram.syncGameCode(app);
+                    ui.post(() -> toast(r == 0 ? "Cheat synced with the game"
+                            : r == 1 ? "Sync: the game's process wasn't found"
+                            : r < 0 ? "Sync isn't available in this build"
+                            : "Couldn't sync the cheat (details in logs/winctl.log)"));
+                } while (syncAgain.get());
+            } catch (InterruptedException ignored) {
+                // panel closed
+            } finally {
+                syncing.set(false);
+            }
+        }, "BhTrainerSync").start();
     }
 
     /** Key pad: the keys trainers use, with Ctrl / Alt / Shift latches. */
@@ -714,8 +769,12 @@ public final class BhTrainerPanel {
                     if (mods[2]) combo.append("Shift+");
                     combo.append(k);
                     int[] codes = BhTrainerKeys.codes(combo.toString());
-                    if (codes == null || !BhTrainerKeys.press(ctx, codes)) toast("Can't reach the game's input");
-                    else toast("Pressed " + combo);
+                    if (codes == null || !BhTrainerKeys.press(ctx, codes)) {
+                        toast("Can't reach the game's input");
+                    } else {
+                        toast("Pressed " + combo);
+                        requestSync();
+                    }
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 lp.setMargins(dp(3), dp(3), dp(3), dp(3));
