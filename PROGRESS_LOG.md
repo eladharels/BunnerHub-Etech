@@ -4,6 +4,11 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [test] — Freeze cause found: trainer code patches (2026-11-30)
+- Elad: a second game froze the same way after its trainer was used, and never before. With the Prototype 2 results (layer, Native Rendering+, frame rate, heat control all ruled out), the freezes come from the FLiNG trainers' code-patching cheats: the trainer rewrites x86 code from another process, and FEX/Box64 keep executing their stale translation of it.
+- File picker (Use a file / Import file from anywhere) device-tested: works.
+- Suggested test: `FEX_SMCCHECKS=full` in the game's environment variables (FEX only). Workaround meanwhile: the Trainer tab's value cheats (search / Lock / Health finder), which don't touch code.
+
 ### [feat] — Pick trainers and cheat tables from anywhere on the phone (2026-11-29)
 - Elad asked to pick a trainer file from anywhere, not only Download. New `extension/BhFilePicker.java`: a storage browser (BhUi look) with places (Internal storage, Download, each SD card / USB drive from `getExternalFilesDirs`), Up, folders first and matching files newest first with size and date; it opens in the folder used last time per kind (`bh_file_picker` prefs).
 - Trainer tab: **Use a file** now browses for `.exe`, `.zip`, `.rar`, `.7z` (install already handled all four; the old list showed only `.exe`/`.zip` in Download), and the cheat table's **Import file** browses for `.ct` (was Download and BunnerHub-Etech/tables). `BhTrainerProgram.pickable()` and `BhCheatTable.importable()` removed.
