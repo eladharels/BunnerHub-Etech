@@ -45,6 +45,7 @@
 #include <tlhelp32.h>
 #include <psapi.h>
 #include <stdlib.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -109,6 +110,54 @@ static BOOL CALLBACK each_window(HWND w, LPARAM lp)
     return TRUE;
 }
 
+/*
+ * Notes for winctl.log. Wine doesn't always hand a console program's output to
+ * the app, so each line also goes to winctl-steps.log next to this exe (opened
+ * per line, so the 32-bit helper can add to it too and nothing is lost if the
+ * helper is stopped); the app copies it into logs/winctl.log.
+ */
+static void note_line(const wchar_t *line)
+{
+    wchar_t path[MAX_PATH], *slash;
+    SYSTEMTIME t;
+    FILE *f;
+    fputws(line, stdout);
+    GetModuleFileNameW(NULL, path, MAX_PATH);
+    slash = wcsrchr(path, L'\\');
+    if (!slash) return;
+    wcscpy(slash + 1, L"winctl-steps.log");
+    f = _wfopen(path, L"a");
+    if (!f) return;
+    GetLocalTime(&t);
+    fwprintf(f, L"%02u:%02u:%02u.%03u %ls", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, line);
+    fclose(f);
+}
+
+static void wout(const wchar_t *fmt, ...)
+{
+    wchar_t buf[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    _vsnwprintf(buf, 1023, fmt, ap);
+    va_end(ap);
+    buf[1023] = 0;
+    note_line(buf);
+}
+
+static void out(const char *fmt, ...)
+{
+    char buf[1024];
+    wchar_t w[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    _vsnprintf(buf, 1023, fmt, ap);
+    va_end(ap);
+    buf[1023] = 0;
+    MultiByteToWideChar(CP_ACP, 0, buf, -1, w, 1024);
+    w[1023] = 0;
+    note_line(w);
+}
+
 /* ── flush ───────────────────────────────────────────────────────────── */
 
 /* Stubs, assembled from (intel syntax):
@@ -167,7 +216,7 @@ static int code_ranges(HANDLE h, DWORD pid, range_t *r, int max, ULONG_PTR *fn)
     int count = 0;
     *fn = (ULONG_PTR)GetProcAddress(ntdll_local, "NtFlushInstructionCache");
     if (!K32EnumProcessModulesEx(h, mods, sizeof(mods), &needed, LIST_MODULES_DEFAULT)) {
-        printf("%lu: cannot list modules (%lu)\n", pid, GetLastError());
+        out("%lu: cannot list modules (%lu)\n", pid, GetLastError());
         return -1;
     }
     n = needed / sizeof(HMODULE);
@@ -209,7 +258,7 @@ static int code_ranges(HANDLE h, DWORD pid, range_t *r, int max, ULONG_PTR *fn)
             r[count].size = (mi.SizeOfImage + PAGE - 1) & ~(PAGE - 1);
             count++;
         }
-        wprintf(L"%lu: module %ls, %d code range(s)\n", pid, path, count - before);
+        wout(L"%lu: module %ls, %d code range(s)\n", pid, path, count - before);
     }
     return count;
 }
@@ -240,7 +289,7 @@ static HANDLE open_target(DWORD pid)
 {
     HANDLE h = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION
                            | PROCESS_VM_READ | PROCESS_VM_WRITE, FALSE, pid);
-    if (!h) printf("%lu: cannot open the process (%lu)\n", pid, GetLastError());
+    if (!h) out("%lu: cannot open the process (%lu)\n", pid, GetLastError());
     return h;
 }
 
@@ -255,10 +304,10 @@ static int snap_process(DWORD pid)
     int n, i;
     if (!h) return 4;
     n = code_ranges(h, pid, r, MAX_RANGES, &fn);
-    if (n <= 0) { CloseHandle(h); printf("%lu: no game code found\n", pid); return 4; }
+    if (n <= 0) { CloseHandle(h); out("%lu: no game code found\n", pid); return 4; }
     snap_path(pid, path);
     f = _wfopen(path, L"wb");
-    if (!f) { CloseHandle(h); printf("%lu: cannot write the snapshot\n", pid); return 4; }
+    if (!f) { CloseHandle(h); out("%lu: cannot write the snapshot\n", pid); return 4; }
     fwrite("BHS2", 1, 4, f);
     fwrite(&n, sizeof(n), 1, f);
     for (i = 0; i < n; i++) {
@@ -272,7 +321,7 @@ static int snap_process(DWORD pid)
     }
     fclose(f);
     CloseHandle(h);
-    printf("%lu: snapshot of %lu code pages (%lu KB)\n", pid, (unsigned long)pages, (unsigned long)(pages * 4));
+    out("%lu: snapshot of %lu code pages (%lu KB)\n", pid, (unsigned long)pages, (unsigned long)(pages * 4));
     return 0;
 }
 
@@ -293,23 +342,23 @@ static int run_flush(HANDLE h, DWORD pid, ULONG_PTR fn, range_t *r, int n)
     memcpy(stub, STUB, sizeof(STUB));
     memcpy(stub + STUB_FN_AT, &fn, sizeof(fn));
     mem = VirtualAllocEx(h, NULL, 0x1000 + sizeof(data), MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!mem) { printf("%lu: cannot allocate (%lu)\n", pid, GetLastError()); return 4; }
+    if (!mem) { out("%lu: cannot allocate (%lu)\n", pid, GetLastError()); return 4; }
     if (!WriteProcessMemory(h, mem, stub, sizeof(stub), NULL)
             || !WriteProcessMemory(h, mem + 0x1000, data, sizeof(ULONG_PTR) * (1 + 2 * n), NULL)) {
-        printf("%lu: cannot write the stub (%lu)\n", pid, GetLastError());
+        out("%lu: cannot write the stub (%lu)\n", pid, GetLastError());
         return 4;
     }
-    printf("%lu: starting the flush in the game (%d range(s), NtFlushInstructionCache at %p)\n", pid, n, (void *)fn);
+    out("%lu: starting the flush in the game (%d range(s), NtFlushInstructionCache at %p)\n", pid, n, (void *)fn);
     th = CreateRemoteThread(h, NULL, 0, (LPTHREAD_START_ROUTINE)mem, mem + 0x1000, 0, NULL);
-    if (!th) { printf("%lu: cannot start a thread (%lu)\n", pid, GetLastError()); return 4; }
+    if (!th) { out("%lu: cannot start a thread (%lu)\n", pid, GetLastError()); return 4; }
     wait = WaitForSingleObject(th, 15000);
     CloseHandle(th);
     if (wait == WAIT_OBJECT_0) {
-        printf("%lu: flush finished\n", pid);
+        out("%lu: flush finished\n", pid);
         rc = 0;
         VirtualFreeEx(h, mem, 0, MEM_RELEASE); /* a stuck thread may still run it: only when done */
     } else {
-        printf("%lu: the flush thread didn't finish\n", pid);
+        out("%lu: the flush thread didn't finish\n", pid);
     }
     return rc;
 }
@@ -328,7 +377,7 @@ static int flush_process(DWORD pid)
 
     snap_path(pid, path);
     f = _wfopen(path, L"rb");
-    if (!f) { printf("%lu: no snapshot to compare with\n", pid); return 6; }
+    if (!f) { out("%lu: no snapshot to compare with\n", pid); return 6; }
     h = open_target(pid);
     if (!h) { fclose(f); return 4; }
     if (code_ranges(h, pid, dummy, MAX_RANGES, &fn) < 0) { fclose(f); CloseHandle(h); return 4; }
@@ -356,7 +405,7 @@ static int flush_process(DWORD pid)
             } else { /* too many separate patches: widen the last range */
                 changed[nc - 1].size = a + PAGE - changed[nc - 1].base;
             }
-            printf("%lu: code changed at %p\n", pid, (void *)a);
+            out("%lu: code changed at %p\n", pid, (void *)a);
         }
         free(old);
         free(now);
@@ -364,10 +413,10 @@ static int flush_process(DWORD pid)
     fclose(f);
     if (!nc) {
         CloseHandle(h);
-        printf("%lu: no code changed since the snapshot (nothing to flush)\n", pid);
+        out("%lu: no code changed since the snapshot (nothing to flush)\n", pid);
         return 5;
     }
-    printf("%lu: %lu changed page(s) in %d range(s)\n", pid, (unsigned long)pages, nc);
+    out("%lu: %lu changed page(s) in %d range(s)\n", pid, (unsigned long)pages, nc);
     rc = run_flush(h, pid, fn, changed, nc);
     CloseHandle(h);
     return rc;
@@ -389,7 +438,7 @@ static int run_32bit(const wchar_t *cmd, DWORD pid)
     ZeroMemory(&si, sizeof(si));
     si.cb = sizeof(si);
     if (!CreateProcessW(exe, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
-        printf("%lu: cannot start bh_winctl32.exe (%lu)\n", pid, GetLastError());
+        out("%lu: cannot start bh_winctl32.exe (%lu)\n", pid, GetLastError());
         return 4;
     }
     WaitForSingleObject(pi.hProcess, 40000);
@@ -420,14 +469,14 @@ static int each_match(int flush)
                 IsWow64Process(h, &wow);
                 CloseHandle(h);
             }
-            wprintf(L"%lu: %ls (%ls)\n", pe.th32ProcessID, pe.szExeFile, wow ? L"32-bit" : L"64-bit");
+            wout(L"%lu: %ls (%ls)\n", pe.th32ProcessID, pe.szExeFile, wow ? L"32-bit" : L"64-bit");
 #ifdef _WIN64
             if (wow) {
                 r = run_32bit(flush ? L"flush-pid" : L"snap-pid", pe.th32ProcessID);
             } else
 #else
             if (!wow) {
-                printf("%lu: a 64-bit process needs bh_winctl.exe\n", pe.th32ProcessID);
+                out("%lu: a 64-bit process needs bh_winctl.exe\n", pe.th32ProcessID);
                 r = 4;
             } else
 #endif
@@ -438,7 +487,7 @@ static int each_match(int flush)
         } while (Process32NextW(snap, &pe));
     }
     CloseHandle(snap);
-    if (!found) printf("no process matches\n");
+    if (!found) out("no process matches\n");
     return rc;
 }
 
@@ -459,7 +508,7 @@ int wmain(int argc, wchar_t **argv)
     _wcslwr(g_match);
 
     if (g_cmd == CMD_SNAP || g_cmd == CMD_FLUSH) {
-        printf("bh_winctl %ls %ls\n", argv[1], argv[2]);
+        out("bh_winctl %ls %ls\n", argv[1], argv[2]);
         return each_match(g_cmd == CMD_FLUSH);
     }
 

@@ -516,12 +516,36 @@ public final class BhTrainerProgram {
             c.add(match);
             File logs = new File(Environment.getExternalStorageDirectory(), "BunnerHub-Etech/logs");
             if (!logs.isDirectory()) logs.mkdirs();
-            Process p = launch(c.toArray(new String[0]), env, new File(logs, "winctl.log"), true);
+            File log = new File(logs, "winctl.log");
+            File steps = new File(tools, "winctl-steps.log");
+            steps.delete();
+            long t0 = System.currentTimeMillis();
+            Process p = launch(c.toArray(new String[0]), env, log, true);
+            int code;
             if (!p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
                 p.destroy();
-                return 3;
+                code = 3;
+            } else {
+                code = p.exitValue();
             }
-            return p.exitValue();
+            // The helper's own notes (Wine doesn't always pass its console output on).
+            StringBuilder note = new StringBuilder();
+            note.append("== ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                    .format(new java.util.Date(t0))).append(" winctl ").append(cmd).append(' ').append(match)
+                    .append(" -> exit ").append(code).append(code == 3 ? " (stopped after 30 s)" : "")
+                    .append(", ").append((System.currentTimeMillis() - t0) / 1000.0).append(" s\n");
+            if (steps.isFile()) {
+                try (InputStream in = new java.io.FileInputStream(steps)) {
+                    note.append(new String(readAll(in), "UTF-8"));
+                }
+                steps.delete();
+            } else if (cmd.equals("snap") || cmd.equals("flush")) {
+                note.append("(the helper wrote no notes: it didn't start or this build's helper is old)\n");
+            }
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(log, true)) {
+                o.write(note.toString().getBytes("UTF-8"));
+            }
+            return code;
         } catch (Throwable t) {
             Log.w(TAG, "winctl " + cmd + " failed", t);
             return -1;

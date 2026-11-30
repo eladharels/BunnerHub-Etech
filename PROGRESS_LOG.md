@@ -4,6 +4,11 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [fix] — Sync cheats: helper notes reach winctl.log (2026-11-30)
+- Device test (second Sync build): `logs/winctl.log` again had only Wine's `lsteamclient disabled` lines (about four helper starts), no line from the helper, not even its first `bh_winctl snap …`: under GameHub's Wine the console output of `bh_winctl.exe` doesn't reach the file the app redirects to. Elad's in-game result still to be reported.
+- `tools/bh_winctl.c`: every note also goes to `C:\bh_tools\winctl-steps.log` with a time (file opened per line, so the 32-bit helper adds to it too and nothing is lost if the helper is stopped). `BhTrainerProgram.winctl()` writes a `== <time> winctl <cmd> <game> -> exit <code>, <seconds> s` line for every call and copies the helper's notes under it.
+- Tested here: both helpers build with `-Wall -Werror`, extension compiles. Not yet device-tested.
+
 ### [fix] — Sync cheats: fingerprint before, flush only changed pages, visible steps (2026-11-30)
 - Device test (first Sync build): with Sync on, a cheat switch crashed the game to a black screen. `logs/winctl.log` had no `flush` lines at all: the helper's output was buffered and lost when it hung or was killed (the app waits 30 s), and flushing whole game modules (every translated block of the exe, from another thread while the game runs) is the likely crash.
 - `tools/bh_winctl.c`: stdout unbuffered, every step printed (process + bitness, modules, pages, each changed page, thread start/finish). New `snap <match>` / `snap-pid`: hashes (FNV-1a) every 4 KB page of the executable regions (`VirtualQueryEx`) of the game's own modules into `C:\bh_tools\snap_<pid>.bin`. `flush` now re-hashes, collects only the pages that changed since the snapshot (adjacent pages merged, max 256 ranges) and injects the stub for those; nothing changed → no injection (exit 5); no snapshot → nothing (exit 6). 32-bit games still go to `bh_winctl32.exe`.
