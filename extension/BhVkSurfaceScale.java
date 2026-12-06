@@ -23,13 +23,10 @@ import java.util.Map;
  * screen (FSR to the display size), the view's scale pushes it past the edges
  * and it is cropped (seen on the device: a zoomed-in top-left part).
  *
- * While the layer reports upscaling (status file: upscale=on, output=out)
- * this scales that surface by Wine screen / out, so the frame takes the Wine
- * screen's place again and the view's scale brings it to full screen, now
- * from a full-resolution FSR image. The Wine screen (GameHub's resolution for
- * the game) is not always the game's own size: GTA IV set to 960x540 in its
- * options on a 1280x720 Wine screen was shown 1.33x too big (cropped) when
- * this used the game's swapchain size; that size is only the fallback now. Otherwise the scale is 1. Polls the
+ * While the layer reports upscaling (status file: upscale=on, swapchain=in,
+ * output=out) this scales that surface by in / out, so the frame takes the
+ * Wine screen's place again and the view's scale brings it to full screen,
+ * now from a full-resolution FSR image. Otherwise the scale is 1. Polls the
  * status file twice a second on its own thread while a game uses the upscaler.
  */
 final class BhVkSurfaceScale {
@@ -162,8 +159,7 @@ final class BhVkSurfaceScale {
         try {
             Map<String, String> m = BhVkLayer.status(ctx);
             if ("on".equals(m.get("upscale"))) {
-                int[] wine = wineScreen(null);
-                int[] in = wine != null ? wine : size(m.get("swapchain")), out = size(m.get("output"));
+                int[] in = size(m.get("swapchain")), out = size(m.get("output"));
                 if (in != null && out != null) {
                     sx = (float) in[0] / out[0];
                     sy = (float) in[1] / out[1];
