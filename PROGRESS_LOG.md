@@ -4,6 +4,10 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [docs] — Status update (2026-12-06)
+- CLAUDE.md: builds are started and found with `gh api` (GitHub MCP tools gone from cloud sessions); Sync cheats status per version; phone access route (Claude Code on the PC + wireless adb; "Elad-pc" still offers no folder to cloud sessions); decisions waiting on Elad (merge the work branch, trainer warning). ROADMAP open problems updated to match.
+- Pure Onyx: Elad deleted the game, no longer an open item (it was never in the docs).
+
 ### [fix] — Sync cheats: helper notes reach winctl.log (2026-11-30)
 - Device test (second Sync build): `logs/winctl.log` again had only Wine's `lsteamclient disabled` lines (about four helper starts), no line from the helper, not even its first `bh_winctl snap …`: under GameHub's Wine the console output of `bh_winctl.exe` doesn't reach the file the app redirects to. Elad's in-game result still to be reported.
 - `tools/bh_winctl.c`: every note also goes to `C:\bh_tools\winctl-steps.log` with a time (file opened per line, so the 32-bit helper adds to it too and nothing is lost if the helper is stopped). `BhTrainerProgram.winctl()` writes a `== <time> winctl <cmd> <game> -> exit <code>, <seconds> s` line for every call and copies the helper's notes under it.
