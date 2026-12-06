@@ -73,7 +73,7 @@ A log from the wrong game or the wrong day is common: check the launch command a
 2. **BioShock (2007) hangs on its splash screen** after DXVK's "Process set as DPI aware" (before the D3D device is created). Already tried without success (2026-11-28): Disable Graphics Enhancement Plugin, Proton 10 and 11, Turnip v26 and v27, 4 cores, without `-dx9`. Next: another DXVK version or WineD3D, and a log with `err+all,warn+all,+seh`. Note: `ENABLE_RESHADE=1` stays in the env even with the plugin switch on, so it does not show whether ReShade is off.
 3. **Phone access from an agent:** a cloud session can't reach the phone (wireless debugging only works on Elad's home Wi-Fi). Checked again 2026-12-06: "Elad-pc" is listed but still offers no folder to cloud sessions (likely needs a Claude app update). Simplest route: a Claude Code session running **on the PC** in its BunnerHub-Etech folder, with `adb connect <phone IP>:<port>` (Developer options → Wireless debugging; pair first with `adb pair`). Then logcat and `/sdcard/BunnerHub-Etech/` can be read directly. For app-private files use a debuggable build (`debuggable: true`).
 
-**Waiting on Elad's decision:** merge the work branch (`ccr-8d97e9d5-45d46c`: Custom cover, file picker, Sync cheats) to `main`; an optional warning next to trainer cheat switches ("infinite …" code cheats can freeze the game). Until merged, that work is only on the branch: check it out before testing or changing it.
+**Waiting on Elad's decision:** an optional warning next to trainer cheat switches ("infinite …" code cheats can freeze the game). Custom cover, the file picker and Sync cheats were merged to `main` on 2026-12-06.
 
 See `docs/ROADMAP.md` for the full list and later ideas.
 

@@ -6,6 +6,7 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ### [docs] — Status update (2026-12-06)
 - CLAUDE.md: builds are started and found with `gh api` (GitHub MCP tools gone from cloud sessions); Sync cheats status per version; phone access route (Claude Code on the PC + wireless adb; "Elad-pc" still offers no folder to cloud sessions); decisions waiting on Elad (merge the work branch, trainer warning). ROADMAP open problems updated to match.
+- Merged the work branch to `main` at Elad's request: Custom cover, file picker, Sync cheats (off by default), these docs.
 - Pure Onyx: Elad deleted the game, no longer an open item (it was never in the docs).
 
 ### [fix] — Sync cheats: helper notes reach winctl.log (2026-11-30)
