@@ -4,6 +4,11 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [fix] — Zoomed-in picture was Native Rendering+ off; warn when it isn't confirmed on (2026-12-06)
+- The zoomed-in GTA IV picture from the GSR test was the 2026-11-21 problem again: Native Rendering+ was off (HUD showed "DXVK", not "DXVK+"; the test log said "Native Rendering+ ?" because GameHub sent no report). Elad set Performance → Native Rendering+ → Force Enable: the log says "on", the picture fills the screen (Elad, device) at Display, 1080p and 720p, FSR 1 and GSR. The screen-fit code was right.
+- FSR tab: the "Turn on" banner showed only when GameHub reported Native Rendering+ off; it now also shows while upscaling when there is no report ("isn't confirmed on").
+- Elad's gameplay run (GTA IV 960x540 → Display, Native Rendering+ on): 48–53 FPS, GPU 85–97%, CPU up to 89°C, 10–12 W. FSR 1 vs GSR in gameplay not compared yet (switches 10–20 s apart); Elad will run it later (one spot, a minute each).
+
 ### [test] — Snapdragon GSR on the device: about 40% less GPU load than FSR 1 (2026-12-06)
 - Tested by the agent over wireless adb on Elad's S24 Ultra (build `etech-gsr`, run 2). GTA IV, title screen, game 960x544 → 2340x1080, frame limit 60, switched live between FSR 1 and GSR six times, 70 s each, from the FSR tab; samples from `logs/upscaler-sessions.log` (first 15 s after each switch dropped):
   - FSR 1: 59.4 FPS (min 58.9), GPU 41.5%, CPU 44.0°C, GPU 42.6°C (21 samples)
@@ -12,7 +17,7 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 - Layer screenshots of the same frame: GSR is very close to FSR 1, slightly softer on hard edges (logo outlines).
 - Live switching, status line and "GSR on" pill work.
 - FSR tab: setting names sat in a squeezed column ("Upscal / er", "Sharpnes / s", "Upscale to" not shown); they are now above their controls (device-checked). The Wine screen size lookup the tab uses moved to `BhVkSurfaceScale.wineScreen()`.
-- **Open:** in GTA IV (game 960x544, Wine screen 960x544) the upscaled picture is shown zoomed in and cropped, with FSR 1 and GSR alike, at every "Upscale to" choice; the layer's own screenshot of the frame is complete, so it's the on-screen fit (`BhVkSurfaceScale`, scale 0.410 x 0.504), not the upscaler. Sleeping Dogs runs windowed (1288x732 with a title bar on a 1280x720 screen) and is offset the same way. Using the Wine screen size instead of the game size for the scale was tried in this build and changed nothing here (both 960x544), so it was taken out again.
+- **Open (solved, see the entry above: Native Rendering+ was off):** in GTA IV (game 960x544, Wine screen 960x544) the upscaled picture is shown zoomed in and cropped, with FSR 1 and GSR alike, at every "Upscale to" choice; the layer's own screenshot of the frame is complete, so it's the on-screen fit (`BhVkSurfaceScale`, scale 0.410 x 0.504), not the upscaler. Sleeping Dogs runs windowed (1288x732 with a title bar on a 1280x720 screen) and is offset the same way. Using the Wine screen size instead of the game size for the scale was tried in this build and changed nothing here (both 960x544), so it was taken out again.
 
 ### [feat] — Upscaler method: Snapdragon GSR as a faster alternative to FSR 1 (2026-12-06)
 - Why: FSR 1 costs about 5 FPS in GTA IV and the phone's heat limits long sessions. FSR 1 runs two full-screen passes (EASU into an image, RCAS into another) before the copy into the swapchain; Snapdragon GSR 1 (Qualcomm, BSD-3-Clause) upscales and sharpens in one pass, written for Adreno (fp16, 4 `textureGather`s, the expensive filter only on edges).

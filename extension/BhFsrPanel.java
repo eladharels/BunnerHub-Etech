@@ -454,8 +454,14 @@ public final class BhFsrPanel {
             BhUi.setPill(pill, "Off", BhUi.SOFT, BhUi.CARD_HI);
         }
 
-        nativeBanner.view.setVisibility(live && mode == BhVkLayer.UPSCALE
-                && Boolean.FALSE.equals(BhVkSurfaceScale.direct) ? View.VISIBLE : View.GONE);
+        // Also when GameHub never reported it (null): on 2026-12-06 GTA IV ran with Native Rendering+ off,
+        // no report came, the picture was zoomed in and no warning showed.
+        Boolean direct = BhVkSurfaceScale.direct;
+        boolean nativeWarn = live && mode == BhVkLayer.UPSCALE && !Boolean.TRUE.equals(direct);
+        if (nativeWarn) nativeBanner.message.setText(direct == null
+                ? "Native Rendering+ isn't confirmed on. If the picture looks zoomed in, turn it on."
+                : "Native Rendering+ is off, so the FSR picture is cropped.");
+        nativeBanner.view.setVisibility(nativeWarn ? View.VISIBLE : View.GONE);
         String noticeText = pending ? "Restart the game to load the upscaler. After that, changes apply right away."
                 : live && mode == BhVkLayer.UPSCALE && !upscaling && note != null && !note.isEmpty() ? cap(note)
                 : null;
