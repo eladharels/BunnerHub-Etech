@@ -484,7 +484,6 @@ public final class BhFsrPanel {
         String st = statusText;
         StringBuilder tech = new StringBuilder(st != null ? st : live ? "" : "Upscaler not loaded in this run.");
         if (live && fsr) {
-            Boolean direct = BhVkSurfaceScale.direct;
             tech.append("\nNative Rendering+: ").append(direct == null ? "not reported yet" : direct ? "on" : "off")
                     .append(" · screen fit: ").append(BhVkSurfaceScale.result);
         }
