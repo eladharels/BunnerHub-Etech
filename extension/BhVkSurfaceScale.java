@@ -23,10 +23,13 @@ import java.util.Map;
  * screen (FSR to the display size), the view's scale pushes it past the edges
  * and it is cropped (seen on the device: a zoomed-in top-left part).
  *
- * While the layer reports upscaling (status file: upscale=on, swapchain=in,
- * output=out) this scales that surface by in / out, so the frame takes the
- * Wine screen's place again and the view's scale brings it to full screen,
- * now from a full-resolution FSR image. Otherwise the scale is 1. Polls the
+ * While the layer reports upscaling (status file: upscale=on, output=out)
+ * this scales that surface by Wine screen / out, so the frame takes the Wine
+ * screen's place again and the view's scale brings it to full screen, now
+ * from a full-resolution FSR image. The Wine screen (GameHub's resolution for
+ * the game) is not always the game's own size: GTA IV set to 960x540 in its
+ * options on a 1280x720 Wine screen was shown 1.33x too big (cropped) when
+ * this used the game's swapchain size; that size is only the fallback now. Otherwise the scale is 1. Polls the
  * status file twice a second on its own thread while a game uses the upscaler.
  */
 final class BhVkSurfaceScale {
@@ -159,7 +162,8 @@ final class BhVkSurfaceScale {
         try {
             Map<String, String> m = BhVkLayer.status(ctx);
             if ("on".equals(m.get("upscale"))) {
-                int[] in = size(m.get("swapchain")), out = size(m.get("output"));
+                int[] wine = wineScreen(null);
+                int[] in = wine != null ? wine : size(m.get("swapchain")), out = size(m.get("output"));
                 if (in != null && out != null) {
                     sx = (float) in[0] / out[0];
                     sy = (float) in[1] / out[1];
@@ -171,6 +175,56 @@ final class BhVkSurfaceScale {
         synchronized (BhVkSurfaceScale.class) {
             if (running) handler.postDelayed(BhVkSurfaceScale::tick, PERIOD_MS);
         }
+    }
+
+    /**
+     * Wine's screen size (GameHub's resolution for the game): WineActivity → WinUIBridge → Config →
+     * Config$Resolution. {@code activity} may be null: then the running WineActivity is looked up.
+     */
+    static int[] wineScreen(Activity activity) {
+        try {
+            Object a = activity != null ? activity : wineActivity();
+            Object bridge = a == null ? null : fieldOfType(a, "com.winemu.openapi.WinUIBridge");
+            Object config = bridge == null ? null : fieldOfType(bridge, "com.winemu.openapi.Config");
+            Object res = config == null ? null : fieldOfType(config, "com.winemu.openapi.Config$Resolution");
+            if (res == null) return null;
+            int w = (Integer) res.getClass().getMethod("getWidth").invoke(res);
+            int h = (Integer) res.getClass().getMethod("getHeight").invoke(res);
+            return w > 0 && h > 0 ? new int[]{w, h} : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** The live WineActivity of this process (ActivityThread.mActivities), or null. */
+    private static Activity wineActivity() throws Exception {
+        Class<?> at = Class.forName("android.app.ActivityThread");
+        Object thread = at.getMethod("currentActivityThread").invoke(null);
+        Field acts = at.getDeclaredField("mActivities");
+        acts.setAccessible(true);
+        Object map = thread == null ? null : acts.get(thread);
+        if (!(map instanceof Map)) return null;
+        for (Object record : ((Map<?, ?>) map).values()) {
+            if (record == null) continue;
+            Field f = record.getClass().getDeclaredField("activity");
+            f.setAccessible(true);
+            Object a = f.get(record);
+            if (a instanceof Activity && a.getClass().getName().endsWith(".WineActivity")) return (Activity) a;
+        }
+        return null;
+    }
+
+    private static Object fieldOfType(Object obj, String typeName) throws IllegalAccessException {
+        for (Class<?> c = obj.getClass(); c != null; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (f.getType().getName().equals(typeName)) {
+                    f.setAccessible(true);
+                    Object v = f.get(obj);
+                    if (v != null) return v;
+                }
+            }
+        }
+        return null;
     }
 
     private static int[] size(String s) {

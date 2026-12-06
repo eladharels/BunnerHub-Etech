@@ -15,7 +15,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -503,19 +502,9 @@ public final class BhFsrPanel {
         }
     }
 
-    /** Wine's screen size: WineActivity.h (WinUIBridge) → Config → Config$Resolution. */
+    /** Wine's screen size (GameHub's resolution for the game). */
     private static int[] wineScreen() {
-        try {
-            Object bridge = fieldOfType(ctx, "com.winemu.openapi.WinUIBridge");
-            Object config = bridge == null ? null : fieldOfType(bridge, "com.winemu.openapi.Config");
-            Object res = config == null ? null : fieldOfType(config, "com.winemu.openapi.Config$Resolution");
-            if (res == null) return null;
-            int w = (Integer) res.getClass().getMethod("getWidth").invoke(res);
-            int h = (Integer) res.getClass().getMethod("getHeight").invoke(res);
-            return w > 0 && h > 0 ? new int[]{w, h} : null;
-        } catch (Throwable t) {
-            return null;
-        }
+        return BhVkSurfaceScale.wineScreen(ctx instanceof Activity ? (Activity) ctx : null);
     }
 
     private static int[] display() {
@@ -528,19 +517,6 @@ public final class BhFsrPanel {
         } catch (Throwable t) {
             return null;
         }
-    }
-
-    private static Object fieldOfType(Object obj, String typeName) throws IllegalAccessException {
-        for (Class<?> c = obj.getClass(); c != null; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (f.getType().getName().equals(typeName)) {
-                    f.setAccessible(true);
-                    Object v = f.get(obj);
-                    if (v != null) return v;
-                }
-            }
-        }
-        return null;
     }
 
     private static String size(int[] s) {
@@ -557,13 +533,14 @@ public final class BhFsrPanel {
     }
 
     /** A setting row: label on the left, its control on the right. */
+    /** A setting: its name above the control (side by side, the drawer was too narrow: "Upscal / er"). */
     private static LinearLayout labeled(String label, View control) {
-        LinearLayout r = BhUi.row(ctx);
-        r.setMinimumHeight(BhUi.dp(ctx, 52));
+        LinearLayout r = new LinearLayout(ctx);
+        r.setOrientation(LinearLayout.VERTICAL);
         TextView l = BhUi.text(ctx, 14, BhUi.WHITE, true);
         l.setText(label);
-        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(control, BhUi.next(ctx, 10));
+        r.addView(l);
+        r.addView(control, BhUi.below(ctx, 6));
         return r;
     }
 }
