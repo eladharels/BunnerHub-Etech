@@ -4,6 +4,13 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [feat] — Upscaler method: Snapdragon GSR as a faster alternative to FSR 1 (2026-12-06)
+- Why: FSR 1 costs about 5 FPS in GTA IV and the phone's heat limits long sessions. FSR 1 runs two full-screen passes (EASU into an image, RCAS into another) before the copy into the swapchain; Snapdragon GSR 1 (Qualcomm, BSD-3-Clause) upscales and sharpens in one pass, written for Adreno (fp16, 4 `textureGather`s, the expensive filter only on edges).
+- Layer: `shaders/gsr.comp` (compute port of `sgsr1_shader_mobile.frag`, RGBA mode, writes in the swapchain's channel order) → `gsr.spv.h`; a GSR pipeline and one descriptor set per game image (game image → B, then the same copy into the real image, so screenshots work unchanged). `BH_VKLAYER_ALGO=fsr|gsr` at launch, `algo=` in the control file switches live (re-records the commands, no new swapchain). Sharpness stops map to GSR edge sharpness 2.0 (sharpest, GSR's default) … 1.0. Status file has `algo=`.
+- App: FSR tab **Method** selector (*FSR 1 · detail* / *GSR · faster*), per game (`layer_algo_<id>`); status line, pill ("GSR on") and the test log / performance history label say which upscaler ran, so the two can be compared by FPS.
+- New desktop test: `tools/vklayer/test/` (`bh_vktest.c`, a headless-surface "game" that accepts the larger swapchain, unlike an X11 window; `run.sh` runs FSR, GSR and a live FSR→GSR switch at 640x360 → 2340x1080 on lavapipe with the validation layer and saves screenshots; `raw2png.py`).
+- Tested here: no validation messages; both outputs correct in colour and shape (BGRA swapchain); the live switch's screenshot is identical to the GSR run's; on lavapipe (CPU) GSR ran ~3x the frame rate of FSR 1 (46 vs 16 fps), only a hint for the phone. Not yet device-tested.
+
 ### [docs] — Status update (2026-12-06)
 - CLAUDE.md: builds are started and found with `gh api` (GitHub MCP tools gone from cloud sessions); Sync cheats status per version; phone access route (Claude Code on the PC + wireless adb; "Elad-pc" still offers no folder to cloud sessions); decisions waiting on Elad (merge the work branch, trainer warning). ROADMAP open problems updated to match.
 - Merged the work branch to `main` at Elad's request: Custom cover, file picker, Sync cheats (off by default), these docs.

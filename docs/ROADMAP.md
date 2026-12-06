@@ -68,6 +68,8 @@ Started 2026-10-26. Ordered by value: each item came out of a real debugging ses
 
 **Status (2026-11-27):** done and device-tested. The FSR tab is our own Vulkan layer: FSR 1 from the game's resolution to the display or 1920x1080 / 1600x900 / 1280x720, 5 sharpness levels, live settings (no restart), screenshot button, upscaler test log and a per-game performance history card (sections 9–10). Full screen needs Native Rendering+ → Force Enable in the game's settings. Measured: FSR costs about 5 FPS in GTA IV; GPU-bound games (Sleeping Dogs) gain more from a lower render resolution; phone heat limits long sessions. The history below is how it got there.
 
+**Method: Snapdragon GSR (2026-12-06):** built, not yet device-tested. FSR tab → Method: *FSR 1 · detail* or *GSR · faster* (Qualcomm's one-pass upscaler for Adreno), per game, live. To test: same game and resolution, FSR 1 vs GSR, compare FPS / GPU % / temperature in the performance history and look at the picture.
+
 **2026-11-20:** the Wine FSR option (v1 below) was removed from the FSR tab; the tab is now the BunnerHub upscaler (own Vulkan layer, below). **2026-11-21: the upscaler works on the device** (GTA IV, 1280x720 → 2340x1080 with FSR 1, full screen; needs Native Rendering+ → Force Enable). Next: compare FPS/quality at lower resolutions and "Upscale to" targets; maybe frame generation (FidelityFX) later.
 
 **Status (2026-11-17):** v1 implemented, not yet device-tested. Option 1 from the upscaling discussion: Wine's own FSR 1 (`WINE_FULLSCREEN_FSR`, Proton / GE-Proton fullscreen hack) switched per game from a new **FSR** sidebar tab. `extension/BhFsr.java` (launch env + Wine support check + DXVK render-size reader), `extension/BhFsrPanel.java` (UI), `BhWineLog.env/command` (hook), sidebar tab via `BhFsrFragment.smali` + `BhFsrClickListener.smali`, `WineActivityDrawerContent` (`U()` branch, click wiring), icon `sidebar_fsr.xml`.
@@ -135,5 +137,5 @@ Already in the app from upstream BannerHub: Performance tab → AI Frame Generat
 
 - Trainer: Cheat Engine Auto Assembler scripts (needs an x86 assembler and a test of whether patched x86 code takes effect under FEX).
 - Play Time: test export/import on the device.
-- Upscaler: Snapdragon GSR as an alternative to FSR 1; test with AI Frame Generation on; OptiScaler per game for games with DLSS/FSR 2 inputs.
+- Upscaler: test with AI Frame Generation on; OptiScaler per game for games with DLSS/FSR 2 inputs.
 - Known fixes: add entries as games get fixed (Prototype 2 and BioShock once solved).

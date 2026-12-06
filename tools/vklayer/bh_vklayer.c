@@ -10,7 +10,9 @@
  * gets swapchain images of the size it asked for (the Wine screen size), the
  * real swapchain is created at WxH (up to 4x per axis), and at present each
  * frame goes through AMD FidelityFX FSR 1 (EASU upscale, then RCAS
- * sharpening, BH_VKLAYER_SHARP stops, 0 = sharpest) into it. GameHub's
+ * sharpening, BH_VKLAYER_SHARP stops, 0 = sharpest) into it, or with
+ * BH_VKLAYER_ALGO=gsr (or algo=gsr in the control file) through Snapdragon
+ * GSR 1, a one-pass upscaler made for Adreno (shaders/gsr.comp). GameHub's
  * GameScopeVK driver hands the images to GameHub's DirectRendering surface,
  * which is scaled by display / Wine screen, so a larger frame would be
  * cropped; the app scales that surface back by in / out while the layer
@@ -51,6 +53,7 @@
 
 #include "shaders/easu.spv.h"
 #include "shaders/rcas.spv.h"
+#include "shaders/gsr.spv.h"
 
 #define LAYER_NAME "VK_LAYER_BH_upscale"
 #define EXPORT __attribute__((visibility("default")))
@@ -134,6 +137,7 @@ static struct {
     int upscale;               /* 1 while frames are upscaled */
     uint32_t out_w, out_h;     /* real swapchain size when upscaling */
     float sharp;
+    int gsr;                   /* the upscaler in use: 0 FSR 1, 1 Snapdragon GSR */
     char note[160];            /* why upscaling is off, if it was asked for */
     unsigned shot_done;        /* last screenshot request handled (BH_VKLAYER_CONTROL shot=) */
     char shot_note[96];        /* "" or why it failed */
@@ -154,10 +158,10 @@ static void write_status(void) {
     if (!f) return;
     fprintf(f, "layer=" LAYER_NAME "\nstep=2\napp=%s\nengine=%s\nswapchain=%ux%u\nformat=%d\n"
                "present_mode=%d\nimages=%u\nframes=%llu\nfps=%.1f\nupscale=%s\noutput=%ux%u\nsharp=%.2f\n"
-               "note=%s\nshot=%u\nshot_note=%s\ntime=%lld\n",
+               "algo=%s\nnote=%s\nshot=%u\nshot_note=%s\ntime=%lld\n",
             g_stat.app, g_stat.engine, g_stat.width, g_stat.height, g_stat.format, g_stat.present_mode,
             g_stat.images, (unsigned long long)g_stat.frames, g_stat.fps, g_stat.upscale ? "on" : "off",
-            g_stat.out_w, g_stat.out_h, g_stat.sharp, g_stat.note, g_stat.shot_done, g_stat.shot_note,
+            g_stat.out_w, g_stat.out_h, g_stat.sharp, g_stat.gsr ? "gsr" : "fsr", g_stat.note, g_stat.shot_done, g_stat.shot_note,
             (long long)time(NULL));
     fclose(f);
     rename(tmp, path);
@@ -250,16 +254,18 @@ typedef struct {
     VkSampler sampler;
     VkDescriptorSetLayout dsl;
     VkPipelineLayout layout;
-    VkPipeline easu, rcas;
+    VkPipeline easu, rcas, gsr;
     VkDescriptorPool dpool;
-    VkDescriptorSet set_easu[MAX_IMAGES], set_rcas;
+    VkDescriptorSet set_easu[MAX_IMAGES], set_rcas, set_gsr[MAX_IMAGES];
     VkCommandPool pool;
     uint32_t pool_family;
     VkCommandBuffer cmd[MAX_IMAGES];
     VkSemaphore done[MAX_IMAGES];
     uint32_t con_easu[16], con_rcas[4];
+    float con_gsr[8];
+    int recorded_gsr; /* which upscaler the command buffers run */
     uint64_t presents;
-    int rerecord; /* sharpness changed */
+    int rerecord; /* sharpness or upscaler changed */
     /* One fence per image: the layer's submit for that image. Waiting on these (not
        vkDeviceWaitIdle, which needs every queue the game may be using) before re-recording or
        destroying keeps the layer off the game's other queues. */
@@ -480,6 +486,7 @@ static void destroy_upscaler(upscaler *u) {
     if (u->dpool) d->f.DestroyDescriptorPool(dev, u->dpool, NULL);
     if (u->easu) d->f.DestroyPipeline(dev, u->easu, NULL);
     if (u->rcas) d->f.DestroyPipeline(dev, u->rcas, NULL);
+    if (u->gsr) d->f.DestroyPipeline(dev, u->gsr, NULL);
     if (u->layout) d->f.DestroyPipelineLayout(dev, u->layout, NULL);
     if (u->dsl) d->f.DestroyDescriptorSetLayout(dev, u->dsl, NULL);
     if (u->sampler) d->f.DestroySampler(dev, u->sampler, NULL);
@@ -520,6 +527,19 @@ static VkResult make_pipeline(device_entry *d, upscaler *u, const uint32_t *code
     } while (0)
 
 /* Everything except the command buffers (those need the present queue's family). */
+/* Snapdragon GSR constants: input texel size and size, output texel size, edge sharpness, BGRA.
+   Sharpness in RCAS stops (0 = sharpest .. 2) maps to GSR's edge sharpness 2.0 (its default) .. 1.0. */
+static void gsr_con(upscaler *u, float sharp) {
+    u->con_gsr[0] = 1.0f / u->in.width;
+    u->con_gsr[1] = 1.0f / u->in.height;
+    u->con_gsr[2] = (float)u->in.width;
+    u->con_gsr[3] = (float)u->in.height;
+    u->con_gsr[4] = 1.0f / u->out.width;
+    u->con_gsr[5] = 1.0f / u->out.height;
+    u->con_gsr[6] = 2.0f - 0.5f * sharp;
+    u->con_gsr[7] = unorm_of(u->app_format) == VK_FORMAT_B8G8R8A8_UNORM ? 1.0f : 0.0f;
+}
+
 static VkResult setup_upscaler(upscaler *u, const VkSwapchainCreateInfoKHR *sci, float sharp, char *why,
                                size_t why_len) {
     device_entry *d = u->d;
@@ -575,32 +595,37 @@ static VkResult setup_upscaler(upscaler *u, const VkSwapchainCreateInfoKHR *sci,
     TRY(d->f.CreatePipelineLayout(dev, &plci, NULL, &u->layout));
     TRY(make_pipeline(d, u, bh_easu_spv, sizeof bh_easu_spv, &u->easu));
     TRY(make_pipeline(d, u, bh_rcas_spv, sizeof bh_rcas_spv, &u->rcas));
+    TRY(make_pipeline(d, u, bh_gsr_spv, sizeof bh_gsr_spv, &u->gsr));
 
     VkDescriptorPoolSize ps[2] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, u->count + 1},
-        {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, u->count + 1},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * u->count + 1},
+        {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2 * u->count + 1},
     };
+    /* Sets: EASU per game image (→ A), RCAS (A → B), GSR per game image (→ B). */
+    uint32_t nsets = 2 * u->count + 1;
     VkDescriptorPoolCreateInfo dpci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    dpci.maxSets = u->count + 1;
+    dpci.maxSets = nsets;
     dpci.poolSizeCount = 2;
     dpci.pPoolSizes = ps;
     TRY(d->f.CreateDescriptorPool(dev, &dpci, NULL, &u->dpool));
-    VkDescriptorSetLayout layouts[MAX_IMAGES + 1];
-    for (uint32_t i = 0; i <= u->count; i++) layouts[i] = u->dsl;
-    VkDescriptorSet sets[MAX_IMAGES + 1];
+    VkDescriptorSetLayout layouts[2 * MAX_IMAGES + 1];
+    for (uint32_t i = 0; i < nsets; i++) layouts[i] = u->dsl;
+    VkDescriptorSet sets[2 * MAX_IMAGES + 1];
     VkDescriptorSetAllocateInfo dsai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
     dsai.descriptorPool = u->dpool;
-    dsai.descriptorSetCount = u->count + 1;
+    dsai.descriptorSetCount = nsets;
     dsai.pSetLayouts = layouts;
     TRY(d->f.AllocateDescriptorSets(dev, &dsai, sets));
     for (uint32_t i = 0; i < u->count; i++) u->set_easu[i] = sets[i];
     u->set_rcas = sets[u->count];
+    for (uint32_t i = 0; i < u->count; i++) u->set_gsr[i] = sets[u->count + 1 + i];
 
-    for (uint32_t i = 0; i <= u->count; i++) {
-        int rcas = i == u->count;
-        VkDescriptorImageInfo in = {u->sampler, rcas ? u->a_view : u->app_view[i],
+    for (uint32_t i = 0; i < nsets; i++) {
+        int rcas = i == u->count, gsr = i > u->count;
+        uint32_t img = gsr ? i - u->count - 1 : i;
+        VkDescriptorImageInfo in = {u->sampler, rcas ? u->a_view : u->app_view[img],
                                     rcas ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkDescriptorImageInfo out = {VK_NULL_HANDLE, rcas ? u->b_view : u->a_view, VK_IMAGE_LAYOUT_GENERAL};
+        VkDescriptorImageInfo out = {VK_NULL_HANDLE, rcas || gsr ? u->b_view : u->a_view, VK_IMAGE_LAYOUT_GENERAL};
         VkWriteDescriptorSet w[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
         w[0].dstSet = w[1].dstSet = sets[i];
         w[0].dstBinding = 0;
@@ -625,6 +650,7 @@ static VkResult setup_upscaler(upscaler *u, const VkSwapchainCreateInfoKHR *sci,
                (AF1)u->in.height, (AF1)u->in.width, (AF1)u->in.height, (AF1)u->out.width, (AF1)u->out.height);
     FsrRcasCon(u->con_rcas, sharp);
     u->con_rcas[2] = unorm_of(u->app_format) == VK_FORMAT_B8G8R8A8_UNORM; /* store as BGRA */
+    gsr_con(u, sharp);
     return VK_SUCCESS;
 }
 
@@ -643,7 +669,10 @@ static void image_barrier(VkImageMemoryBarrier *b, VkImage img, VkAccessFlags sr
     b->subresourceRange.layerCount = 1;
 }
 
-/* One command buffer per image: game image → EASU → A → RCAS → B → copy → real image. */
+/* One command buffer per image: game image → EASU → A → RCAS → B → copy → real image,
+   or with Snapdragon GSR (one pass): game image → GSR → B → copy → real image. */
+static int g_gsr_wanted(void); /* settings, below */
+
 static VkResult record(upscaler *u, uint32_t family) {
     device_entry *d = u->d;
     VkDevice dev = d->device;
@@ -665,6 +694,8 @@ static VkResult record(upscaler *u, uint32_t family) {
     if (r != VK_SUCCESS) return r;
 
     uint32_t gx = (u->out.width + 7) / 8, gy = (u->out.height + 7) / 8;
+    int gsr = g_gsr_wanted();
+    u->recorded_gsr = gsr;
     for (uint32_t i = 0; i < u->count; i++) {
         VkCommandBuffer cb = u->cmd[i];
         /* Command buffers the layer makes need the loader's dispatch pointer. */
@@ -677,6 +708,19 @@ static VkResult record(upscaler *u, uint32_t family) {
         if (r != VK_SUCCESS) return r;
 
         VkImageMemoryBarrier b[2];
+        if (gsr) {
+            image_barrier(&b[0], u->app[i], VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                          VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            image_barrier(&b[1], u->b, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+                          VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+            d->f.CmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
+                                    NULL, 0, NULL, 2, b);
+            d->f.CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, u->gsr);
+            d->f.CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, u->layout, 0, 1, &u->set_gsr[i], 0,
+                                       NULL);
+            d->f.CmdPushConstants(cb, u->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 32, u->con_gsr);
+            d->f.CmdDispatch(cb, gx, gy, 1);
+        } else {
         image_barrier(&b[0], u->app[i], VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                       VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         image_barrier(&b[1], u->a, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -698,6 +742,7 @@ static VkResult record(upscaler *u, uint32_t family) {
         d->f.CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, u->layout, 0, 1, &u->set_rcas, 0, NULL);
         d->f.CmdPushConstants(cb, u->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 16, u->con_rcas);
         d->f.CmdDispatch(cb, gx, gy, 1);
+        }
 
         VkImageMemoryBarrier b3[3];
         image_barrier(&b3[0], u->b, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
@@ -729,10 +774,11 @@ static VkResult record(upscaler *u, uint32_t family) {
 
 /* ── Settings: from the launch environment, then live from BH_VKLAYER_CONTROL ──
    The app rewrites the control file (tmp + rename) whenever a setting changes in the FSR tab:
-     upscale=0|1   out=WxH   sharp=<stops>   shot=<counter>
+     upscale=0|1   out=WxH   sharp=<stops>   algo=fsr|gsr   shot=<counter>
    It is checked twice a second from present. Sharpness re-records the upscale commands; turning
    upscaling on/off or changing the output size makes the game recreate its swapchain (the next
-   acquire returns out of date). shot= asks for a screenshot (see the screenshot section). */
+   acquire returns out of date); algo= re-records the commands too. shot= asks for a screenshot
+   (see the screenshot section). */
 
 static void ctl_read_initial(void);
 
@@ -741,6 +787,7 @@ static struct {
     int upscale;
     unsigned out_w, out_h;
     float sharp;
+    int gsr;
     unsigned shot;
     double checked;
     struct timespec mtime;
@@ -761,7 +808,16 @@ static void ctl_init(void) { /* with g_lock held */
     }
     const char *sh = getenv("BH_VKLAYER_SHARP");
     g_ctl.sharp = clamp_sharp(sh && *sh ? (float)atof(sh) : 0.25f);
+    const char *al = getenv("BH_VKLAYER_ALGO");
+    g_ctl.gsr = al && strcmp(al, "gsr") == 0;
     ctl_read_initial();
+    g_stat.gsr = g_ctl.gsr;
+}
+
+/* With g_lock held (record() runs from present). */
+static int g_gsr_wanted(void) {
+    ctl_init();
+    return g_ctl.gsr;
 }
 
 /* BH_VKLAYER_OUT / out= → the output size for a game swapchain of `in` (each axis up to 4x;
@@ -1095,9 +1151,9 @@ static VKAPI_ATTR VkResult VKAPI_CALL bh_CreateSwapchainKHR(VkDevice device, con
     write_status();
     pthread_mutex_unlock(&g_lock);
     logf_("swapchain %ux%u, format %d, present mode %d, %u images%s", ci->imageExtent.width, ci->imageExtent.height,
-          ci->imageFormat, ci->presentMode, g_stat.images, u ? ", upscaled with FSR 1" : "");
-    if (u) logf_("FSR 1: %ux%u -> %ux%u, sharpness %.2f", u->in.width, u->in.height, u->out.width, u->out.height,
-                 g_stat.sharp);
+          ci->imageFormat, ci->presentMode, g_stat.images, u ? ", upscaled" : "");
+    if (u) logf_("%s: %ux%u -> %ux%u, sharpness %.2f", g_stat.gsr ? "Snapdragon GSR" : "FSR 1", u->in.width, u->in.height,
+                 u->out.width, u->out.height, g_stat.sharp);
     return VK_SUCCESS;
 }
 
@@ -1187,6 +1243,7 @@ static void ctl_read_initial(void) {
         if (sscanf(line, "upscale=%u", &a) == 1) g_ctl.upscale = a != 0;
         else if (sscanf(line, "out=%ux%u", &a, &b) == 2) { g_ctl.out_w = a; g_ctl.out_h = b; }
         else if (sscanf(line, "sharp=%f", &v) == 1) g_ctl.sharp = clamp_sharp(v);
+        else if (strncmp(line, "algo=", 5) == 0) g_ctl.gsr = strncmp(line + 5, "gsr", 3) == 0;
         else if (sscanf(line, "shot=%u", &a) == 1) g_ctl.shot = a;
     }
     fclose(f);
@@ -1213,6 +1270,7 @@ static void ctl_poll(double now) {
     int upscale = g_ctl.upscale;
     unsigned w = g_ctl.out_w, h = g_ctl.out_h, shot = g_ctl.shot;
     float sharp = g_ctl.sharp;
+    int gsr = g_ctl.gsr;
     char line[128];
     while (fgets(line, sizeof line, f)) {
         unsigned a, b;
@@ -1220,6 +1278,7 @@ static void ctl_poll(double now) {
         if (sscanf(line, "upscale=%u", &a) == 1) upscale = a != 0;
         else if (sscanf(line, "out=%ux%u", &a, &b) == 2) { w = a; h = b; }
         else if (sscanf(line, "sharp=%f", &v) == 1) sharp = clamp_sharp(v);
+        else if (strncmp(line, "algo=", 5) == 0) gsr = strncmp(line + 5, "gsr", 3) == 0;
         else if (sscanf(line, "shot=%u", &a) == 1) shot = a;
     }
     fclose(f);
@@ -1243,8 +1302,16 @@ static void ctl_poll(double now) {
             uint32_t order = u->con_rcas[2];
             FsrRcasCon(u->con_rcas, sharp);
             u->con_rcas[2] = order;
+            gsr_con(u, sharp);
             u->rerecord = 1;
         }
+        write_status();
+    }
+    if (gsr != g_ctl.gsr) { /* the same swapchain, other commands */
+        logf_("live: upscaler %s", gsr ? "Snapdragon GSR" : "FSR 1");
+        g_ctl.gsr = gsr;
+        g_stat.gsr = gsr;
+        for (int i = 0; i < MAX_SWAPCHAINS; i++) if (g_swapchains[i]) g_swapchains[i]->rerecord = 1;
         write_status();
     }
     if (shot != g_ctl.shot) logf_("live: screenshot %u asked for", shot);

@@ -162,12 +162,14 @@ final class BhUpscalerLog {
         }
     }
 
-    /** The history's settings label: "960x540 → 2340x1080 FSR · sharpness 4/5" or "1280x720 · no FSR". */
+    /** The history's settings label: "960x540 → 2340x1080 FSR · sharpness 4/5" (GSR for Snapdragon GSR) or
+        "1280x720 · no FSR". */
     private static String shortSettings(Map<String, String> st) {
         String game = st.get("swapchain");
         StringBuilder s = new StringBuilder(game != null ? game : "?");
         if ("on".equals(st.get("upscale"))) {
-            s.append(" → ").append(st.get("output")).append(" FSR · sharpness ").append(BhVkLayer.appliedSharp + 1)
+            s.append(" → ").append(st.get("output")).append("gsr".equals(st.get("algo")) ? " GSR" : " FSR")
+                    .append(" · sharpness ").append(BhVkLayer.appliedSharp + 1)
                     .append('/').append(BhVkLayer.SHARP_LEVELS);
             if (Boolean.FALSE.equals(BhVkSurfaceScale.direct)) s.append(" (Native Rendering+ off)");
         } else {
@@ -181,7 +183,7 @@ final class BhUpscalerLog {
         String game = st.get("swapchain");
         s.append("game ").append(game != null ? game : "?");
         if ("on".equals(st.get("upscale"))) {
-            s.append(" → ").append(st.get("output")).append(" FSR 1");
+            s.append(" → ").append(st.get("output")).append("gsr".equals(st.get("algo")) ? " Snapdragon GSR" : " FSR 1");
             s.append(" (upscale to ").append(BhVkLayer.targetLabel(ctx, BhVkLayer.appliedTarget));
             s.append(", sharpness ").append(BhVkLayer.appliedSharp + 1).append('/').append(BhVkLayer.SHARP_LEVELS)
                     .append(')');

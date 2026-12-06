@@ -43,9 +43,9 @@ public final class BhFsrPanel {
     private static FrameLayout host;
     private static ScrollView mainPage, historyPage;
     private static TextView pill, resLine, fpsChip, gpuChip, tempChip, techLine;
-    private static LinearLayout helpBox, targetRow, sharpRow, historyList;
+    private static LinearLayout helpBox, targetRow, algoRow, sharpRow, historyList;
     private static BhUi.Banner nativeBanner, notice;
-    private static BhUi.Segmented modeSeg, targetSeg;
+    private static BhUi.Segmented modeSeg, targetSeg, algoSeg;
     private static View[] sharpBars;
     private static long historyLoaded;
     private static final Handler ui = new Handler(Looper.getMainLooper());
@@ -165,6 +165,16 @@ public final class BhFsrPanel {
         targetRow = labeled("Upscale to", targetSeg.view);
         root.addView(targetRow, BhUi.below(ctx, 8));
 
+        // ── Which upscaler: FSR 1 (best detail) or Snapdragon GSR (faster) ──
+        algoSeg = new BhUi.Segmented(ctx, new String[]{"FSR 1 · detail", "GSR · faster"}, i -> {
+            if (gameId == null) return;
+            BhVkLayer.setAlgo(ctx, gameId, i);
+            BhVkLayer.settingsChanged(ctx, gameId);
+            refresh();
+        });
+        algoRow = labeled("Method", algoSeg.view);
+        root.addView(algoRow, BhUi.below(ctx, 8));
+
         // ── Sharpness: tap a step ──
         LinearLayout steps = BhUi.row(ctx);
         TextView soft = BhUi.text(ctx, 12, BhUi.GREY, false);
@@ -217,7 +227,9 @@ public final class BhFsrPanel {
         TextView help = BhUi.text(ctx, 13, 0xFFE3E4EC, false);
         help.setLineSpacing(0, 1.15f);
         help.setText("The game draws at the resolution set in its GameHub settings (set the same in the game's own "
-                + "options); FSR 1 sharpens it up to the screen instead of a plain stretch. Lower the game's resolution "
+                + "options); FSR 1 sharpens it up to the screen instead of a plain stretch. Method: FSR 1 keeps the most "
+                + "detail; Snapdragon GSR is a one-pass upscaler made for Adreno, lighter on the GPU (more FPS, less "
+                + "heat). Lower the game's resolution "
                 + "for more FPS. FSR needs Native Rendering+ on Force Enable. Changes apply instantly while the "
                 + "upscaler is loaded. Screenshots go to BunnerHub-Etech/screenshots.");
         helpBox.addView(help);
@@ -262,7 +274,8 @@ public final class BhFsrPanel {
         pill = resLine = fpsChip = gpuChip = tempChip = techLine = null;
         helpBox = targetRow = sharpRow = historyList = null;
         nativeBanner = notice = null;
-        modeSeg = targetSeg = null;
+        modeSeg = targetSeg = algoSeg = null;
+        algoRow = null;
         sharpBars = null;
         status = new HashMap<>();
         statusText = null;
@@ -433,7 +446,7 @@ public final class BhFsrPanel {
         if (pending) {
             BhUi.setPill(pill, "Restart needed", BhUi.AMBER, 0x29FFB74D);
         } else if (live && upscaling) {
-            BhUi.setPill(pill, "FSR on", BhUi.GREEN, 0x2E4CD08A);
+            BhUi.setPill(pill, "gsr".equals(m.get("algo")) ? "GSR on" : "FSR on", BhUi.GREEN, 0x2E4CD08A);
         } else if (live && mode == BhVkLayer.UPSCALE) {
             BhUi.setPill(pill, "Not upscaling", BhUi.AMBER, 0x29FFB74D);
         } else if (live && mode == BhVkLayer.REPORT) {
@@ -453,12 +466,14 @@ public final class BhFsrPanel {
         if (modeSeg == null) return;
         modeSeg.select(mode);
         targetSeg.select(gameId == null ? 0 : BhVkLayer.target(ctx, gameId));
+        algoSeg.select(gameId == null ? BhVkLayer.FSR1 : BhVkLayer.algo(ctx, gameId));
         int sharp = gameId == null ? BhVkLayer.DEFAULT_SHARP : BhVkLayer.sharp(ctx, gameId);
         for (int i = 0; i < sharpBars.length; i++) {
             sharpBars[i].setBackground(BhUi.rounded(ctx, i <= sharp ? 0xFF7A72FF : 0x40FFFFFF, 4));
         }
         boolean fsr = mode == BhVkLayer.UPSCALE;
         BhUi.enable(targetRow, fsr);
+        BhUi.enable(algoRow, fsr);
         BhUi.enable(sharpRow, fsr);
 
         String st = statusText;

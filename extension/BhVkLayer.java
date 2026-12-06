@@ -44,13 +44,17 @@ public final class BhVkLayer {
 
     /** Game id the last launch switched the layer on for (this process), and what it got. */
     static volatile String appliedGame;
-    static volatile int appliedMode, appliedSharp, appliedTarget;
+    static volatile int appliedMode, appliedSharp, appliedTarget, appliedAlgo;
 
     static final int OFF = 0, REPORT = 1, UPSCALE = 2;
     static final String[] MODE_LABELS = {"Off", "On, report only", "On, FSR to display"};
     /** RCAS sharpness in stops (0 = sharpest), for levels 1..5 shown as "5/5 … 1/5". */
     private static final float[] SHARP_STOPS = {2.0f, 1.0f, 0.5f, 0.25f, 0.0f};
     static final int SHARP_LEVELS = SHARP_STOPS.length, DEFAULT_SHARP = 3;
+    /** The upscaler: AMD FSR 1 (two passes, best detail) or Snapdragon GSR (one pass, made for Adreno, faster). */
+    static final int FSR1 = 0, GSR = 1;
+    static final String[] ALGO_NAMES = {"FSR 1", "GSR"};
+    private static final String[] ALGO_KEYS = {"fsr", "gsr"};
     /** "Upscale to" choices: 0 = the display's own size, then fixed sizes. */
     static final int[][] TARGETS = {null, {1920, 1080}, {1600, 900}, {1280, 720}};
 
@@ -97,6 +101,15 @@ public final class BhVkLayer {
     static String targetLabel(Context ctx, int choice) {
         String size = targetSize(ctx, choice);
         return choice == 0 ? "Display" + (size != null ? " (" + size + ")" : "") : size;
+    }
+
+    static int algo(Context ctx, String gameId) {
+        int v = gameId == null ? FSR1 : prefs(ctx).getInt("layer_algo_" + gameId, FSR1);
+        return v == GSR ? GSR : FSR1;
+    }
+
+    static void setAlgo(Context ctx, String gameId, int v) {
+        if (gameId != null) prefs(ctx).edit().putInt("layer_algo_" + gameId, v == GSR ? GSR : FSR1).apply();
     }
 
     /** Sharpness level 0..SHARP_LEVELS-1 (higher = sharper). */
@@ -169,10 +182,11 @@ public final class BhVkLayer {
             int mode = mode(ctx, id);
             int sharp = sharp(ctx, id);
             int target = target(ctx, id);
+            int algo = algo(ctx, id);
             String display = mode == UPSCALE ? targetSize(ctx, target) : null;
             boolean upscale = display != null;
             for (String k : new String[] {"BH_VKLAYER", "BH_VKLAYER_STATUS", "BH_VKLAYER_OUT", "BH_VKLAYER_SHARP",
-                    "BH_VKLAYER_CONTROL", "BH_VKLAYER_SHOT"})
+                    "BH_VKLAYER_ALGO", "BH_VKLAYER_CONTROL", "BH_VKLAYER_SHOT"})
                 remove(out, k);
             out.add("BH_VKLAYER=1");
             out.add("BH_VKLAYER_STATUS=" + statusFile(ctx).getAbsolutePath());
@@ -181,6 +195,7 @@ public final class BhVkLayer {
             if (upscale) {
                 out.add("BH_VKLAYER_OUT=" + display);
                 out.add("BH_VKLAYER_SHARP=" + SHARP_STOPS[sharp]);
+                out.add("BH_VKLAYER_ALGO=" + ALGO_KEYS[algo]);
                 BhVkSurfaceScale.watch(ctx);
             }
             // A report left by an earlier game must not look like this one's.
@@ -189,8 +204,10 @@ public final class BhVkLayer {
             appliedMode = upscale ? UPSCALE : REPORT;
             appliedSharp = sharp;
             appliedTarget = target;
+            appliedAlgo = algo;
             writeControl(ctx, id);
-            Log.i(TAG, "layer on for " + id + (upscale ? ", FSR to " + display + ", sharpness " + SHARP_STOPS[sharp]
+            Log.i(TAG, "layer on for " + id + (upscale ? ", " + ALGO_NAMES[algo] + " to " + display + ", sharpness "
+                    + SHARP_STOPS[sharp]
                     : ", report only"));
             return out.toArray(new String[0]);
         } catch (Throwable t) {
@@ -261,10 +278,12 @@ public final class BhVkLayer {
         int mode = mode(ctx, gameId);
         int sharp = sharp(ctx, gameId);
         int target = target(ctx, gameId);
+        int algo = algo(ctx, gameId);
         String out = mode == UPSCALE ? targetSize(ctx, target) : null;
         String text = "upscale=" + (out != null ? 1 : 0) + "\n"
                 + (out != null ? "out=" + out + "\n" : "")
                 + "sharp=" + SHARP_STOPS[sharp] + "\n"
+                + "algo=" + ALGO_KEYS[algo] + "\n"
                 + "shot=" + shotCounter + "\n";
         try {
             File f = controlFile(ctx);
@@ -280,6 +299,7 @@ public final class BhVkLayer {
             appliedMode = out != null ? UPSCALE : REPORT;
             appliedSharp = sharp;
             appliedTarget = target;
+            appliedAlgo = algo;
             if (out != null) BhVkSurfaceScale.watch(ctx);
         }
     }
@@ -340,7 +360,8 @@ public final class BhVkLayer {
         if (fps != null && age < 5) b.append(" · ").append(fps).append(" fps");
         if (age >= 5) b.append(" · not presenting right now");
         if ("on".equals(m.get("upscale"))) {
-            b.append("\nFSR 1: ").append(sc).append(" → ").append(m.get("output"));
+            b.append("gsr".equals(m.get("algo")) ? "\nSnapdragon GSR: " : "\nFSR 1: ").append(sc).append(" → ")
+                    .append(m.get("output"));
         } else {
             String note = m.get("note");
             if (note != null && !note.isEmpty()) b.append("\n").append(note);

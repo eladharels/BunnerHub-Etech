@@ -810,7 +810,8 @@ At the top a badge says what's happening (*FSR on*, *Measuring*, *Restart needed
 Settings (per game; all choices visible as selectors):
 - **Upscaler**: *Off* / *Report only* (loads the layer and reports, changes nothing) / *FSR*: the game renders at the resolution in its **GameHub settings** (lower it for more FPS) and each frame is upscaled to your display's full resolution with AMD FidelityFX FSR 1 (EASU, then RCAS sharpening) instead of a plain stretch.
 - **Upscale to**: *Display* (its full resolution, sharpest) / 1920x1080 / 1600x900 / 1280x720 (cheaper for the GPU; the result is then stretched to the screen).
-- **Sharpness**: five steps from Soft to Sharp, tap one (default 4).
+- **Method**: *FSR 1 · detail* (AMD FSR 1, two passes, keeps the most detail) / *GSR · faster* (Snapdragon Game Super Resolution 1, Qualcomm's one-pass upscaler made for Adreno GPUs: less GPU work for more FPS and less heat, slightly softer). Switches instantly while playing.
+- **Sharpness**: five steps from Soft to Sharp, tap one (default 4). With GSR it sets GSR's edge sharpening.
 
 **Needs Native Rendering+** (Performance tab → Native Rendering+ → *Force Enable*, or **Turn on** in the FSR tab): only GameHub's direct-rendering path can show a frame larger than the Wine screen; through the X server it is cropped. Set the game's own resolution to the same as its GameHub resolution (Wine resizes the window to a fullscreen game's mode).
 
