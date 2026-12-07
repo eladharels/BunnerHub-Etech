@@ -4,6 +4,13 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [test] — BioShock splash hang: narrowed down by the agent over adb (2026-12-07)
+- Game copy: `/sdcard/games/Bioshock` (6 GB), exe 1.1 (`bioshockpcpatchfinal`, PE timestamp 2009-03-13), no SecuROM/Steam (no DRM sections). It is a repack: many maps, movies and both ini templates are dated 2026-11-23, Russian files (`*_rus.bsm`, `*.rus_fsd`, `Localizedrus.lbf`) next to the English ones. An Android "BioShock port" (static recompiler, `userdata/bioshock.log`, 2026-11-24) once ran this folder to the main menu; it replaces FMOD's DirectSound output and Bink waits.
+- What happens under Wine (Proton 11, FEX, DXVK 2.3.1): D3D9 device is created (DXVK starts), the small BIOSHOCK splash shows, packages load very slowly (Core.u 6 s, Engine.u 10 s), sound starts after **~5 min** (winepulse loaded, 316 s from exe start), then one "Main Game Thread" runs at **~98% CPU** for 10+ minutes with the splash still up. Not a deadlock: it is busy.
+- `+file` trace: thousands of failed probes for `ShockGame.int` etc. (5 folders each) and for `Bioshock.ini`/`User.ini` (game folder first, ini lives in AppData); each probe is slow on /sdcard. Copying the ini files into `Builds/Release` only cut the time to sound from 316 s to 287 s, so it isn't the main cost.
+- Tried, no change: skipping the intro movies (`2KG_logo_720P.bik`, `LogoVid.bik` renamed; restored afterwards); FEX X87ReducedPrecision on (slower: 374 s; back to the Compatible preset); resolution in the prefix's `Bioshock.ini` 2048x1152 → 1280x720 (GameHub's screen; kept, backup `Bioshock.ini.bak-2048`); removing `Running.ini` (left by force-stops).
+- Next: find what the busy thread does (winedbg `bt all` through the container, or a FEX/Wine trace limited to that thread); try the `proton10.0-x64-1` / `wine10.6-arm64x-2` layers (not tried yet); try the game copied to internal storage (no /sdcard FUSE); a clean, non-repack copy of the game would rule the repack out.
+
 ### [fix] — Zoomed-in picture was Native Rendering+ off; warn when it isn't confirmed on (2026-12-06)
 - The zoomed-in GTA IV picture from the GSR test was the 2026-11-21 problem again: Native Rendering+ was off (HUD showed "DXVK", not "DXVK+"; the test log said "Native Rendering+ ?" because GameHub sent no report). Elad set Performance → Native Rendering+ → Force Enable: the log says "on", the picture fills the screen (Elad, device) at Display, 1080p and 720p, FSR 1 and GSR. The screen-fit code was right.
 - FSR tab: the "Turn on" banner showed only when GameHub reported Native Rendering+ off; it now also shows while upscaling when there is no report ("isn't confirmed on").
