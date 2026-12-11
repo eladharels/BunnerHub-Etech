@@ -326,6 +326,8 @@ Tapping any asset downloads it to the cache directory and injects it as a new co
 | **StevenMXZ GPU Drivers** | GitHub Releases API | GPU Drivers only |
 | **MTR GPU Drivers** (MaxesTechReview) | `rankings.json` | GPU Drivers only |
 | **Whitebelyash GPU Drivers** | GitHub Releases API | GPU Drivers only |
+| [**Banners-Turnip GPU Drivers (newest)**](https://github.com/The412Banner/Banners-Turnip) *(BunnerHub Etech)* | `banners-turnip_drivers.json` (Nightlies) | GPU Drivers only: bleeding-edge Mesa Turnip, rebuilt on new Mesa commits. Variants per build: plain, `Banners-AIO`, `8G2-OneUI`, `A8xx`, `710-720-Test`; `-Linux` builds are hidden (desktop Linux / chroot only) |
+| **Rutabaga GPU Drivers** *(BunnerHub Etech)* | `rutabaga_drivers.json` (Nightlies) | GPU Drivers only |
 
 ---
 

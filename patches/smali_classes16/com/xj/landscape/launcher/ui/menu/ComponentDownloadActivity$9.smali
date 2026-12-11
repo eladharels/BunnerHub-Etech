@@ -103,6 +103,12 @@
     invoke-virtual {v9, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v10
 
+    # skip "-Linux" builds (for desktop Linux / chroot, not GameHub) — BunnerHub Etech
+    const-string v1, "-Linux"
+    invoke-virtual {v10, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+    move-result v1
+    if-nez v1, :skip_entry
+
     # v5 = remoteUrl
     const-string v1, "remoteUrl"
     invoke-virtual {v9, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;

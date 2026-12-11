@@ -4,6 +4,11 @@ Tracks every commit, patch, and change applied to the GameHub 5.3.5 ReVanced APK
 
 ---
 
+### [feat] — Component downloader: Banners-Turnip and Rutabaga driver sources (2026-12-11)
+- Elad asked what's new upstream. BannerHub (`The412Banner/BannerHub`) has no commits since 2026-09-28 (v3.8.2-pre1, already in this fork). Its author now works on BannerHub v6 (`bannerhub-revanced`, a separate app on GameHub 6.3.x: different base, fake-login + Worker backend, "barely tested"; not worth moving to) and on new catalogs in `The412Banner/Nightlies`.
+- `ComponentDownloadActivity` (smali): two more sources after "The412Banner Nightlies": **Banners-Turnip GPU Drivers (newest)** (`banners-turnip_drivers.json`, ~99 Turnip v27 builds, newest 2026-12-10) and **Rutabaga GPU Drivers** (`rutabaga_drivers.json`), both through the existing GPU-driver fetcher. `$9` (that fetcher) now skips entries whose name ends in `-Linux` (builds for desktop Linux / chroot, half of Banners-Turnip). `detectType` puts names with "rutabaga" under GPU Driver (they matched nothing and fell under DXVK).
+- Tested here: every `ComponentDownloadActivity*.smali` assembles and writes a dex with apktool's smali (`SmaliMod.assembleSmaliFile` + `DexBuilder.writeTo`; a planted bad switch label fails the same check). Both JSON catalogs checked: flat arrays of `{type: GpuDriver, verName, remoteUrl}` like the existing driver lists. Not yet device-tested.
+
 ### [docs] — Status update (2026-12-06)
 - CLAUDE.md: builds are started and found with `gh api` (GitHub MCP tools gone from cloud sessions); Sync cheats status per version; phone access route (Claude Code on the PC + wireless adb; "Elad-pc" still offers no folder to cloud sessions); decisions waiting on Elad (merge the work branch, trainer warning). ROADMAP open problems updated to match.
 - Merged the work branch to `main` at Elad's request: Custom cover, file picker, Sync cheats (off by default), these docs.

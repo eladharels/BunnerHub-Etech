@@ -125,6 +125,12 @@ Already in the app from upstream BannerHub: Performance tab → AI Frame Generat
 
 ---
 
+## 15. More driver sources in the component downloader ◐
+
+**Status (2026-12-11):** built, not yet device-tested. Upstream check: BannerHub (The412Banner) has had no changes since 2026-09-28 and we contain all of it; its author moved to BannerHub v6 (a separate app on GameHub 6.3.x, not worth switching to) and other projects. From those, the component downloader got two more sources from The412Banner/Nightlies: **Banners-Turnip** (newest Turnip v27 builds) and **Rutabaga**; `-Linux` driver builds are hidden. Later maybe: DirectAudio (Wine → AAudio audio driver; tied to Bannerlator's Wine builds, uncertain in GameHub's Wine). To test: Component Manager → Download → Banners-Turnip → GPU Driver → pick the newest plain build → set it for a game.
+
+---
+
 ## Open problems
 
 1. **Freezes with trainers: cause found (2026-11-30).** The FLiNG trainer's code-patching cheats freeze the game under FEX/Box64 (seen in Prototype 2 and a second game; never without the trainer). Value cheats are safe. `FEX_SMCCHECKS=full` tried 2026-11-30: black screen, trainer stuck starting, so no emulator-side fix. Use value cheats; possible small addition: a warning next to trainer cheat switches. 2026-11-30: built **Sync cheats** (bh_winctl `snap` fingerprints the game's code pages before a cheat key, `flush` then has a stub in the game call NtFlushInstructionCache for only the pages that changed so FEX re-translates). First version (flushing whole modules) crashed the game to a black screen. Second version (changed pages only): winctl.log showed no helper output at all (Wine doesn't pass the helper's console output on), result in the game not reported. Third version (2026-11-30, run 82): the helper writes its notes to `C:\bh_tools\winctl-steps.log` and the app copies them into winctl.log with an exit code per step; not yet device-tested, and its download link has expired (rebuild before testing). Sync switch is off by default.

@@ -223,7 +223,7 @@
     const-string v2, "Select a source"
     invoke-virtual {v1, v2}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    const/4 v0, 0x7
+    const/16 v0, 0x9
     new-array v0, v0, [Ljava/lang/String;
     const/4 v1, 0x0
     const-string v2, "Arihany WCPHub"
@@ -244,6 +244,12 @@
     const-string v2, "The412Banner Nightlies"
     aput-object v2, v0, v1
     const/4 v1, 0x6
+    const-string v2, "Banners-Turnip GPU Drivers (newest)"
+    aput-object v2, v0, v1
+    const/4 v1, 0x7
+    const-string v2, "Rutabaga GPU Drivers"
+    aput-object v2, v0, v1
+    const/16 v1, 0x8
     const-string v2, "\u2190 Back"
     aput-object v2, v0, v1
 
@@ -596,6 +602,42 @@
     invoke-virtual {p0, v0}, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->startFetchPackJson(Ljava/lang/String;)V
     return-void
 
+    :sw0_6
+    # Banners-Turnip GPU Drivers (BunnerHub Etech) — clear lists first
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mAllNames:Ljava/util/ArrayList;
+    invoke-virtual {v0}, Ljava/util/ArrayList;->clear()V
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mAllUrls:Ljava/util/ArrayList;
+    invoke-virtual {v0}, Ljava/util/ArrayList;->clear()V
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mStatusText:Landroid/widget/TextView;
+    const-string v1, "Fetching Banners-Turnip GPU Drivers..."
+    invoke-virtual {v0, v1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mProgressBar:Landroid/widget/ProgressBar;
+    const/4 v1, 0x0
+    invoke-virtual {v0, v1}, Landroid/view/View;->setVisibility(I)V
+    const-string v1, "Banners-Turnip GPU Drivers"
+    iput-object v1, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mCurrentRepo:Ljava/lang/String;
+    const-string v0, "https://raw.githubusercontent.com/The412Banner/Nightlies/refs/heads/main/banners-turnip_drivers.json"
+    invoke-virtual {p0, v0}, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->startFetchGpuDrivers(Ljava/lang/String;)V
+    return-void
+
+    :sw0_7
+    # Rutabaga GPU Drivers (BunnerHub Etech) — clear lists first
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mAllNames:Ljava/util/ArrayList;
+    invoke-virtual {v0}, Ljava/util/ArrayList;->clear()V
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mAllUrls:Ljava/util/ArrayList;
+    invoke-virtual {v0}, Ljava/util/ArrayList;->clear()V
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mStatusText:Landroid/widget/TextView;
+    const-string v1, "Fetching Rutabaga GPU Drivers..."
+    invoke-virtual {v0, v1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+    iget-object v0, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mProgressBar:Landroid/widget/ProgressBar;
+    const/4 v1, 0x0
+    invoke-virtual {v0, v1}, Landroid/view/View;->setVisibility(I)V
+    const-string v1, "Rutabaga GPU Drivers"
+    iput-object v1, p0, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->mCurrentRepo:Ljava/lang/String;
+    const-string v0, "https://raw.githubusercontent.com/The412Banner/Nightlies/refs/heads/main/rutabaga_drivers.json"
+    invoke-virtual {p0, v0}, Lcom/xj/landscape/launcher/ui/menu/ComponentDownloadActivity;->startFetchGpuDrivers(Ljava/lang/String;)V
+    return-void
+
     # ── mode=1 switch targets ─────────────────────────────────────────────────
     :sw1_0
     const/16 v1, 0xc
@@ -631,6 +673,8 @@
         :sw0_3
         :sw0_4
         :sw0_5
+        :sw0_6
+        :sw0_7
     .end packed-switch
 
     nop
@@ -775,6 +819,13 @@
     const/16 v0, 0xa
     return v0
     :not_qualcomm
+    const-string v0, "rutabaga"
+    invoke-virtual {p0, v0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v0
+    if-eqz v0, :not_rutabaga
+    const/16 v0, 0xa
+    return v0
+    :not_rutabaga
     const/16 v0, 0xc
     return v0
 .end method
